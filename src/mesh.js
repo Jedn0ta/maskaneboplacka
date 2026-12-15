@@ -6,9 +6,9 @@ export const key = (a, b) => (a < b ? a * K + b : b * K + a);
 export const unkey = (k) => [Math.floor(k / K), k % K];
 
 export const makeMesh = (P, T) => ({
-  P: Float64Array.from(P), T: Uint32Array.from(T), S: new Set(), sel: new Uint8Array(T.length / 3),
+  P: Float64Array.from(P), T: Uint32Array.from(T), S: new Set(), H: new Set(), sel: new Uint8Array(T.length / 3),
 });
-export const cloneMesh = (m) => ({ P: m.P.slice(), T: m.T.slice(), S: new Set(m.S), sel: m.sel.slice() });
+export const cloneMesh = (m) => ({ P: m.P.slice(), T: m.T.slice(), S: new Set(m.S), H: new Set(m.H), sel: m.sel.slice() });
 
 export function edgeMap(m) {
   const E = new Map(), T = m.T;
@@ -83,12 +83,11 @@ export function compact(m) {
     if (map[v] < 0) { map[v] = P.length / 3; P.push(m.P[3 * v], m.P[3 * v + 1], m.P[3 * v + 2]); }
     T[i] = map[v];
   }
-  const S = new Set();
-  for (const k of m.S) { const [a, b] = unkey(k); if (map[a] >= 0 && map[b] >= 0) S.add(key(map[a], map[b])); }
-  const r = { P: Float64Array.from(P), T, S, sel: m.sel.slice() };
+  const conv = (X) => { const S = new Set(); for (const k of X || []) { const [a, b] = unkey(k); if (map[a] >= 0 && map[b] >= 0) S.add(key(map[a], map[b])); } return S; };
+  const r = { P: Float64Array.from(P), T, S: conv(m.S), H: conv(m.H), sel: m.sel.slice() };
   // šev, který zůstal bez plošky, nemá smysl držet
   const E = edgeMap(r);
-  for (const k of r.S) if (!E.has(k)) r.S.delete(k);
+  for (const X of [r.S, r.H]) for (const k of X) if (!E.has(k)) X.delete(k);
   r.map = map;
   return r;
 }
@@ -96,7 +95,7 @@ export function compact(m) {
 export function keepFaces(m, keep) {
   const T = [], sel = [];
   for (let f = 0; f < m.T.length / 3; f++) if (keep(f)) { T.push(m.T[3 * f], m.T[3 * f + 1], m.T[3 * f + 2]); sel.push(m.sel[f]); }
-  return compact({ P: m.P, T: Uint32Array.from(T), S: m.S, sel: Uint8Array.from(sel) });
+  return compact({ P: m.P, T: Uint32Array.from(T), S: m.S, H: m.H, sel: Uint8Array.from(sel) });
 }
 
 export function components(m, E = edgeMap(m), wall = null) {
@@ -167,10 +166,10 @@ export function smooth(m, iter) {
 // splits: Map klíč hrany -> [x,y,z]. Vrací novou síť, parent = původní ploška, vnew = Map klíč -> nový vrchol.
 export function splitEdges(m, splits) {
   const P = Array.from(m.P), T = [], sel = [], parent = [], vnew = new Map();
-  const S = new Set(m.S);
+  const S = new Set(m.S), H = new Set(m.H);
   for (const [k, p] of splits) {
     const v = P.length / 3; P.push(p[0], p[1], p[2]); vnew.set(k, v);
-    if (S.has(k)) { const [a, b] = unkey(k); S.delete(k); S.add(key(a, v)); S.add(key(v, b)); }
+    for (const X of [S, H]) if (X.has(k)) { const [a, b] = unkey(k); X.delete(k); X.add(key(a, v)); X.add(key(v, b)); }
   }
   const D = (a, b) => Math.hypot(P[3 * a] - P[3 * b], P[3 * a + 1] - P[3 * b + 1], P[3 * a + 2] - P[3 * b + 2]);
   for (let f = 0; f < m.T.length / 3; f++) {
@@ -189,10 +188,10 @@ export function splitEdges(m, splits) {
     } else out.push([v[0], e[0], e[2]], [e[0], v[1], e[1]], [e[2], e[1], v[2]], [e[0], e[1], e[2]]);
     for (const t of out) { T.push(t[0], t[1], t[2]); sel.push(m.sel[f]); parent.push(f); }
   }
-  return { P: Float64Array.from(P), T: Uint32Array.from(T), S, sel: Uint8Array.from(sel), parent, vnew };
+  return { P: Float64Array.from(P), T: Uint32Array.from(T), S, H, sel: Uint8Array.from(sel), parent, vnew };
 }
 
-const strip = (m) => ({ P: m.P, T: m.T, S: m.S, sel: m.sel });
+const strip = (m) => ({ P: m.P, T: m.T, S: m.S, H: m.H || new Set(), sel: m.sel });
 
 export function splitLong(m, L, cap = 120000) {
   for (let it = 0; it < 14; it++) {
@@ -340,8 +339,8 @@ export function refine(m, L, project) {
 
 // Vloží do sítě čáru, kde je pole nulové. field(v) na vrchol, attrs = pole hodnot, které se mají dopočítat pro nové vrcholy.
 // mask(f): jen v těchto ploškách; mark: označit čáru jako šev.
-export function cutByField(m, F, { mask = null, mark = true, attrs = [] } = {}) {
-  const E = edgeMap(m), f = Float64Array.from(F), P = m.P, zero = new Set(), SN = 0.14;
+export function cutByField(m, F, { mask = null, mark = true, attrs = [], still = false, SN = 0.14 } = {}) {
+  const E = edgeMap(m), f = Float64Array.from(F), P = m.P, zero = new Set();
   const ok = (L) => !mask || L.some((x) => mask(x));
   const held = new Set();
   for (const [k, L] of E) if (L.length !== 2 || m.S.has(k)) { const [a, b] = unkey(k); held.add(a); held.add(b); }
@@ -358,9 +357,9 @@ export function cutByField(m, F, { mask = null, mark = true, attrs = [] } = {}) 
   const Q = m.P.slice();
   for (const [v, { w, s }] of snap) {
     zero.add(v); f[v] = 0;
-    if (!held.has(v)) { for (let d = 0; d < 3; d++) Q[3 * v + d] = P[3 * v + d] + s * (P[3 * w + d] - P[3 * v + d]); for (const A of attrs) A[v] += s * (A[w] - A[v]); }
+    if (!still && !held.has(v)) { for (let d = 0; d < 3; d++) Q[3 * v + d] = P[3 * v + d] + s * (P[3 * w + d] - P[3 * v + d]); for (const A of attrs) A[v] += s * (A[w] - A[v]); }
   }
-  m = { P: Q, T: m.T, S: m.S, sel: m.sel };
+  m = { P: Q, T: m.T, S: m.S, H: m.H, sel: m.sel };
   const splits = new Map(), par = [];
   for (const [k, L] of E) {
     if (!ok(L)) continue;

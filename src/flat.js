@@ -142,7 +142,7 @@ export function layFlat(m, o) {
     if (p.problem) continue; const F = byP[p.id], loc = new Map(), ids = [], t = new Uint32Array(3 * F.length);
     F.forEach((f, i) => { for (let j = 0; j < 3; j++) { const k = cv[3 * f + j]; let l = loc.get(k); if (l === undefined) { l = ids.length; loc.set(k, l); ids.push(k); } t[3 * i + j] = l; } });
     const x = new Float64Array(3 * ids.length); ids.forEach((k, i) => { for (let d = 0; d < 3; d++) x[3 * i + d] = X[3 * k + d]; });
-    const r = unfold(x, t); ids.forEach((k, i) => { U[2 * k] = r.U[2 * i]; U[2 * k + 1] = r.U[2 * i + 1]; });
+    p.f0 = F[0]; const r = unfold(x, t); ids.forEach((k, i) => { U[2 * k] = r.U[2 * i]; U[2 * k + 1] = r.U[2 * i + 1]; });
     const q = [...r.s].map((v, i) => [v, r.area[i]]).sort((a, b) => a[0] - b[0]), tot = r.area.reduce((a, b) => a + b, 0); let c = 0; p.stretch = 0; for (const [v, a] of q) { c += a; p.stretch = v; if (c > tot * 0.95) break; } p.flips = r.flips;
     // obrys: hrany bez sousední plošky uvnitř dílu
     const next = new Map(); for (const f of F) for (let i = 0; i < 3; i++) { const j = (i + 1) % 3, a = T[3 * f + i], b = T[3 * f + j], k = key(a, b); if (!wall.has(k) && E.get(k).length > 1) continue; const g = E.get(k).filter((h) => h !== f); next.set(cv[3 * f + i], { to: cv[3 * f + j], k, f, nb: m.S.has(k) && g.length ? info.id[g[0]] : mirror(a) && mirror(b) ? -2 : -1 }); }

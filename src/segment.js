@@ -2,14 +2,14 @@
 import { edgeMap, unkey, key, faceData, Heap, mergeTiny, relaxSeams, components, seamLines, pathGraph, dijkstra, pathTo, pieces, cloneMesh, dropDangling } from './mesh.js';
 
 // Zkouší víc zárodků, dokud počet dílů nesedí co nejblíž zadání.
-export function proposeSeams(m, count, project) {
+export function proposeSeams(m, count, project, cage = false) {
   let best = null, k = count;
   for (let i = 0; i < 5; i++) {
     const r = cluster(cloneMesh(m), k, count), n = pieces(r).info.length;
     if (!best || Math.abs(n - count) < Math.abs(best.n - count)) best = { r, n };
     if (n === count) break; k = Math.max(2, Math.round(k + (count - n) * 0.9));
   }
-  m = best.r; straighten(m, count); mergeTiny(m, Math.min(0.02, 0.18 / count)); dropDangling(m); relaxSeams(m, 45, project);
+  m = best.r; straighten(m, count); mergeTiny(m, Math.min(0.02, 0.18 / count)); dropDangling(m); if (!cage) relaxSeams(m, 45, project); // na kostře se body samy neposouvají
   return m;
 }
 

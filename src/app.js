@@ -1,342 +1,309 @@
+import * as THREE from 'three';
 import * as M from './mesh.js';
-import { hornAxis, hornStrips } from './horn.js';
+import * as E from './edit.js';
+import { cleanSource, makeCage, derive, place, seamsOf, halve, unhalve, onPlane, lift } from './cage.js';
+import { hornAxis, hornCage } from './horn.js';
 import { proposeSeams, findSymmetry } from './segment.js';
-import { readFile, normalize, prepare, projector, trim, retidy } from './prepare.js';
+import { readFile, normalize, projector, trim, nearestFace, innerWall } from './prepare.js';
 import { sampleHorn, sampleMask, sampleBall, maskCuts } from './samples.js';
-import { layFlat } from './flat.js';
-import { drawPiece } from './pattern.js';
-import { pack } from './pack.js';
-import { PAPER, sheet, cover, pdf, svg } from './out.js';
+import { View, TINT } from './view.js';
 import { Sheets } from './sheets.js';
-import { View, COL, stand } from './view.js';
+import { icon } from './icons.js';
+import { setupPanels, togglePanel, resetPanels, panelOn, PANELS, drag } from './panels.js';
 
-const $ = (s) => document.querySelector(s), $$ = (s) => [...document.querySelectorAll(s)];
-const cz = (x, d = 1) => x.toLocaleString('cs-CZ', { maximumFractionDigits: d }), num = (s) => parseFloat(String(s).replace(/\s/g, '').replace(',', '.'));
-const view = new View($('#three')), stage = $('#stage');
-let raw = null, name = '', step = 'model', tool = 'look', mode = 'free', live = null, hi = -1, info = null, dirty = false;
-// Stav, který se vrací krokem zpět
-let st = null; // { mesh, project, scale, sym, kind, circ, foam, gap, head:{y,z}, headOn, detail, smooth }
-let past = [], future = [];
-const snap = () => ({ ...st, head: { ...st.head }, live, mode });
-const push = () => { if (st) { past.push(snap()); if (past.length > 40) past.shift(); } future = []; dirty = true; };
-const restore = (s) => { const { live: l, mode: mo, ...r } = s; st = { ...r, head: { ...r.head } }; live = l; mode = mo; hi = -1; chain = []; refresh(true); };
-const undo = () => { if (!past.length) return; future.push(snap()); restore(past.pop()); };
-const redo = () => { if (!future.length) return; past.push(snap()); restore(future.pop()); };
+const $ = (s) => document.querySelector(s), $$ = (s) => [...document.querySelectorAll(s)], TOUCH = matchMedia('(pointer:coarse)').matches;
+const cz = (x, d = 1) => (Math.abs(x) < 0.5 * 10 ** -d ? 0 : x).toLocaleString('cs-CZ', { maximumFractionDigits: d }), num = (s) => parseFloat(String(s).replace(/\s/g, '').replace('−', '-').replace(',', '.'));
+const many = (n, a, b, c) => `${cz(n, 0)} ${n === 1 ? a : n > 1 && n < 5 ? b : c}`;
+const view = new View($('#three')), sheets = new Sheets($('#paperview'), (n) => pickPiece(n)), cv = $('#cv');
 
-let tt; const toast = (t, bad = false) => { const e = $('#toast'); e.textContent = t; e.className = bad ? 'bad' : ''; e.hidden = false; clearTimeout(tt); tt = setTimeout(() => { e.hidden = true; }, bad ? 7000 : 4200); };
-const busy = async (fn) => { $('#busy').hidden = false; await new Promise((r) => requestAnimationFrame(() => setTimeout(r, 0))); try { return await fn(); } catch (e) { console.error(e); toast(e.message || 'Něco se nepovedlo.', true); return undefined; } finally { $('#busy').hidden = true; } };
+// --- stav -----------------------------------------------------------------
+let st = null, past = [], future = [], live = null, dirty = false, mode = 'free', name = 'Nová maska';
+let sel = { mode: 'v', set: new Set() }, hi = -1, tool = 'sel', chain = null, meas = [], fine = null, seen = null, pc = null;
+const opt = { soft: 0, normal: false, xray: false, brush: 30, power: 50, link: false, knifeSeam: true }, show = { mat: true, wire: true, dots: true, tick: true, num: true, tint: true };
+const ALPHA = () => st.round / 100 * 0.55;
+const snap = () => ({ st: { ...st, head: { ...st.head } }, live, sel: { mode: sel.mode, set: new Set(sel.set) }, mode });
+const push = (s = snap()) => { past.push(s); if (past.length > 80) past.shift(); future = []; dirty = true; };
+const restore = (s) => { st = { ...s.st, head: { ...s.st.head } }; live = s.live; mode = s.mode; sel = { mode: s.sel.mode, set: new Set(s.sel.set) }; hi = -1; chain = null; refresh(); };
+const undo = () => { if (past.length) { future.push(snap()); restore(past.pop()); } }, redo = () => { if (future.length) { past.push(snap()); restore(future.pop()); } };
+
+let tt; const toast = (t, bad = false) => { const e = $('#toast'); e.textContent = t; e.className = bad ? 'bad' : ''; e.hidden = false; clearTimeout(tt); tt = setTimeout(() => { e.hidden = true; }, bad ? 6500 : 4000); };
+let bn = 0; const busy = async (fn) => { bn++; $('#busy').hidden = false; await new Promise((r) => requestAnimationFrame(() => setTimeout(r, 0))); try { return await fn(); } catch (e) { console.error(e); toast(e.message || 'Něco se nepovedlo.', true); } finally { if (!--bn) $('#busy').hidden = true; } };
 
 // --- načtení --------------------------------------------------------------
-async function load(r, fileName, o = {}) {
-  raw = r; name = fileName;
-  const detail = o.detail ?? 90, sm = o.smooth ?? 0;
-  const p = await prepare(raw, detail, sm); let mesh = p.mesh;
-  if (o.cuts) { for (const c of o.cuts) mesh = trim(mesh, c); mesh = retidy(mesh, p.project); raw = { ...raw, P: mesh.P.slice(), T: mesh.T.slice() }; }
-  push();
-  st = { mesh, project: p.project, shape: p.shape, scale: o.scale ?? 1, sym: null, kind: o.kind ?? 'mask', circ: st?.circ ?? 57, foam: st?.foam ?? 5, gap: st?.gap ?? 5, head: { x: 0, y: 0, z: 0 }, headOn: false, detail, smooth: sm, paper: st?.paper ?? 'A4', bevel: st?.bevel ?? 'exact', bend: st?.bend ?? true };
-  if (!o.scale) { if (st.kind === 'prop') st.scale = guessScale(r); else fitHead(); }
-  live = null; mode = o.kind === 'prop' ? 'horn' : 'free'; hi = -1; document.body.classList.remove('empty'); go('model'); view.fit([0.45, 0.28, 1]);
-  const parts = M.components(mesh).count; $('#pickNote').textContent = `${name}: ${cz(raw.T.length / 3, 0)} trojúhelníků${parts > 1 ? `, ${parts} ${parts < 5 ? 'samostatné kusy' : 'samostatných kusů'}` : ''}.`;
+const triCount = (x) => Math.round(80 * 30 ** (x / 100) / 10) * 10, triPos = (n) => Math.round(Math.log(n / 80) / Math.log(30) * 100);
+const guess = (r) => { const d = 300 * r.unit; return d > 40 && d < 2500 ? r.unit : 1; };
+const seat = (c, sym) => { const b = M.bbox(c.P); return [0, 1, 2].map((d) => -(d === 1 ? b.lo[1] : sym?.axis === d ? sym.at : b.mid[d])); };
+async function load(r, file, o = {}) {
+  let m = M.orient(M.makeMesh(r.P, r.T)); if (o.cuts) { for (const c of o.cuts) m = trim(m, c); m.S.clear(); }
+  const src = await cleanSource(m.P, m.T); let sym = null; if (o.sym !== false) { const full = M.makeMesh(src.P, src.T), s = findSymmetry(full, projector(full)); if (s.rel < 0.012) sym = { axis: s.axis, at: s.at }; }
+  const count = o.count ?? 400, cage = await makeCage(src, { count, sym }); if (st) push();
+  st = { cage, src, sym, count, smooth: 0, round: 90, scale: o.scale ?? 1, org: seat(cage, sym), kind: o.kind ?? 'mask', circ: st?.circ ?? 57, foam: st?.foam ?? 5, gap: st?.gap ?? 5, head: { x: 0, y: 0, z: 0 }, headOn: false, paper: st?.paper ?? 'A4', bevel: st?.bevel ?? 'exact', bend: st?.bend ?? true };
+  if (!o.scale) { if (st.kind === 'prop') st.scale = guess(r); else { fitHead(); st.headOn = false; } }
+  name = file.replace(/\.[^.]+$/, ''); $('#name').value = name; live = null; mode = o.kind === 'prop' ? 'horn' : 'free'; sel = { mode: 'v', set: new Set() }; hi = -1; picks = {}; seen = null; pc = null; document.body.classList.remove('empty'); $('#welcome').close(); setTool('sel'); refresh(); view.fit([0.45, 0.25, 1]);
 }
-// Jednotky v souboru: když vyjde rozumná velikost v mm, věříme jí
-const guessScale = (r) => { const d = 300 * r.unit; return d > 40 && d < 2500 ? r.unit : 1; };
-async function open(file) {
-  if (dirty && past.length > 1 && !file.name.endsWith('.placka')) { /* původní práce zůstává pod tlačítkem Zpět */ }
-  await busy(async () => {
-    const buf = await file.arrayBuffer();
-    if (file.name.endsWith('.placka')) return openProject(new TextDecoder().decode(buf), file.name);
-    await load(await readFile(file.name, buf), file.name);
-  });
+const open = (file) => busy(async () => { const buf = await file.arrayBuffer(); if (/\.placka$/i.test(file.name)) return openProject(new TextDecoder().decode(buf), file.name); const r = await readFile(file.name, buf), parts = M.components(M.makeMesh(r.P, r.T)).count; await load(r, file.name); toast(`${many(r.T.length / 3, 'trojúhelník', 'trojúhelníky', 'trojúhelníků')} zjednodušeno na ${cz(tris(), 0)}.${parts > 1 ? ` Model má ${many(parts, 'kus', 'kusy', 'kusů')}; přebytečné vyber v režimu Plošky klávesou P a smaž.` : ''}`); });
+const tris = () => st.cage.T.length / 3 * (st.sym ? 2 : 1);
+async function sample(k) {
+  picks = {}; if (k === 'mask') { const s = sampleMask(), n = normalize(s.P, s.T), c = M.bbox(s.P), u = n.unit; await busy(async () => { await load(n, 'Maska', { count: 420, cuts: maskCuts.map((f) => (x, y, z) => f(x * u + c.mid[0], y * u + c.mid[1], z * u + c.mid[2])) }); live = { type: 'auto', from: st.cage }; auto(); refresh(); past = []; }); return; }
+  const s = k === 'horn' ? sampleHorn() : sampleBall(), n = normalize(s.P, s.T); await busy(async () => { await load(n, k === 'horn' ? 'Roh' : 'Koule', { kind: 'prop', sym: false, scale: k === 'ball' ? Math.sqrt(3) / 3 : undefined }); $('#strips').value = k === 'ball' ? 8 : 4; $('#turn').value = k === 'ball' ? 0 : 45; horn(); refresh(); view.fit([0.45, 0.25, 1]); past = []; });
 }
-async function rebuild() {
-  const had = st.mesh.S.size || st.sym || st.cut; push(); st.detail = +$('#detail').value; st.smooth = +$('#smooth').value;
-  const p = await busy(() => prepare(raw, st.detail, st.smooth)); if (!p) return;
-  Object.assign(st, { mesh: p.mesh, project: p.project, shape: p.shape, sym: null, cut: false }); live = null; refresh();
-  if (had) toast('Výběr a švy se změnou tvaru smazaly. Vrátí je tlačítko Zpět.');
+async function rebuild() { const p = snap(), had = past.length > 0; st.count = triCount(+$('#tri').value); st.smooth = +$('#smooth').value; await busy(async () => { const c = await makeCage(st.src, { count: st.count, smoothing: st.smooth, sym: st.sym }); push(p); st.cage = c; live = null; sel.set = new Set(); refresh(); if (had) toast('Kostra se vytvořila znovu z modelu. Předchozí body a švy vrátí Zpět.'); }); }
+
+const FMT = 'maska-nebo-placka/2', give = (b, f) => { const a = document.createElement('a'); a.href = URL.createObjectURL(b); a.download = f.replace(/[^\p{L}\d ._-]/gu, ''); a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 20000); }, rnd = (A, k = 1e3) => Array.from(A, (x) => Math.round(x * k) / k);
+function save() { const { cage: c, src, ...o } = st; give(new Blob([JSON.stringify({ format: FMT, name, mode, ...o, cage: { P: rnd(c.P, 1e5), T: [...c.T], S: [...c.S].map(M.unkey), H: [...c.H].map(M.unkey) }, src: { P: rnd(src.P), T: [...src.T] } })], { type: 'application/json' }), (name || 'projekt') + '.placka'); dirty = false; toast('Projekt uložen.'); }
+function openProject(t, f) {
+  let j; try { j = JSON.parse(t); } catch { throw new Error('Soubor projektu je poškozený.'); } if (j.format === 'maska-nebo-placka/1') { toast('Projekt ze starší verze: tvar se převedl, švy rozvrhni znovu.'); return load({ P: j.P, T: j.T, unit: 1 }, f, { scale: j.scale, kind: j.kind, sym: j.sym ? false : undefined }); } if (j.format !== FMT) throw new Error('Tohle není projekt z Masky nebo placky.');
+  const good = (m) => m && Array.isArray(m.P) && Array.isArray(m.T) && m.P.every(Number.isFinite) && m.T.every((v) => v >= 0 && v < m.P.length / 3); if (!good(j.cage) || !good(j.src)) throw new Error('Soubor projektu je poškozený.');
+  const { format, name: n, mode: mo, cage: c, src, ...o } = j, cage = M.makeMesh(c.P, c.T); for (const [a, b] of c.S) cage.S.add(M.key(a, b)); for (const [a, b] of c.H) cage.H.add(M.key(a, b)); if (st) push(); st = { ...o, cage, src: { P: Float64Array.from(src.P), T: Uint32Array.from(src.T) } };
+  name = n; $('#name').value = n; mode = mo; live = null; sel = { mode: 'v', set: new Set() }; hi = -1; document.body.classList.remove('empty'); $('#welcome').close(); refresh(); view.fit([0.45, 0.25, 1]); dirty = false;
 }
-const fmt = 'maska-nebo-placka/1';
-function save() {
-  if (!st) return; const { mesh: m, project, ...o } = st, k = 1e4;
-  const j = JSON.stringify({ format: fmt, name, ...o, mode, P: Array.from(m.P, (x) => Math.round(x * k) / k), T: Array.from(m.T), S: [...m.S].map(M.unkey) });
-  const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([j], { type: 'application/json' })); a.download = (name.replace(/\.[^.]+$/, '') || 'projekt') + '.placka'; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 5000); dirty = false; toast('Projekt uložen.');
-}
-function openProject(txt) {
-  let j; try { j = JSON.parse(txt); } catch { throw new Error('Soubor projektu je poškozený.'); } if (j.format !== fmt) throw new Error('Tohle není projekt z Masky nebo placky.');
-  const mesh = M.makeMesh(j.P, j.T), n = j.P.length / 3; if (j.T.some((v) => !(v >= 0 && v < n))) throw new Error('Soubor projektu je poškozený.');
-  for (const [a, b] of j.S) mesh.S.add(M.key(a, b)); const { P, T, S, format, name: nm, mode: mo, ...o } = j;
-  push(); raw = { P: mesh.P.slice(), T: mesh.T.slice(), unit: 1 }; name = nm; st = { paper: 'A4', bevel: 'exact', bend: true, ...o, mesh, project: projector(mesh) }; if (!PAPER[st.paper]) st.paper = 'A4'; mode = mo === 'horn' ? 'horn' : 'free'; live = null; document.body.classList.remove('empty');
-  $('#pickNote').textContent = `Otevřený projekt: ${name}`; go('seams'); view.fit([0.45, 0.28, 1]); dirty = false;
-}
+function exportObj() { const full = st.sym ? unhalve(st.cage, st.sym) : st.cage, L = ['# Maska nebo placka, milimetry']; for (let v = 0; v < full.P.length; v += 3) L.push('v ' + [0, 1, 2].map((d) => ((full.P[v + d] + st.org[d]) * st.scale).toFixed(3)).join(' ')); for (let f = 0; f < full.T.length; f += 3) L.push(`f ${full.T[f] + 1} ${full.T[f + 1] + 1} ${full.T[f + 2] + 1}`); give(new Blob([L.join('\n') + '\n'], { type: 'text/plain' }), (name || 'kostra') + '.obj'); }
 
 // --- velikost -------------------------------------------------------------
-const size = () => { const b = M.bbox(st.mesh.P), s = b.size.slice(); if (st.sym) { const a = st.sym.axis; s[a] = 2 * Math.max(Math.abs(b.lo[a] - st.sym.at), Math.abs(b.hi[a] - st.sym.at)); } return s.map((x) => x * st.scale); };
-const headDim = (c) => ({ w: 1.58 * c / 5.7, h: 2.25 * c / 5.7, l: 2 * c / 5.7 }); // cm z obvodu v cm, poměry průměrné dospělé hlavy
-function fitHead() { const w = headDim(st.circ).w * 10, want = w + 2 * (st.foam + st.gap); st.scale *= want / size()[0]; st.headOn = true; placeHead(); }
-// Poloha hlavy je v mm vůči modelu, takže drží i po odebrání části
-function placeHead() { const b = size(), d = headDim(st.circ), o = stand(M.bbox(st.mesh.P), st.scale, st.sym), helmet = st.kind === 'helmet'; st.head = { x: -o[0], y: (helmet ? b[1] - d.h * 4.8 - st.foam - st.gap : b[1] * 0.53) - o[1], z: (helmet ? 0 : b[2] / 2 - d.l * 4.7 - st.foam - st.gap - 18) - o[2] }; }
+const size = () => { const b = M.bbox(st.cage.P), s = b.size.slice(), y = st.sym; if (y) s[y.axis] = 2 * Math.max(Math.abs(b.lo[y.axis] - y.at), Math.abs(b.hi[y.axis] - y.at)); return s.map((x) => x * st.scale); }, headDim = (c) => ({ w: 15.8 * c / 5.7, h: 22.5 * c / 5.7, l: 20 * c / 5.7 });
+function rescale(r) { st.scale *= r; for (const d of 'xyz') st.head[d] *= r; }
+function fitHead() { rescale((headDim(st.circ).w + 2 * (st.foam + st.gap)) / size()[0]); st.headOn = true; placeHead(); }
+function placeHead() { const b = size(), d = headDim(st.circ), o = st.org.map((x) => x * st.scale), h = st.kind === 'helmet'; st.head = { x: -o[0], y: (h ? b[1] - d.h * 0.48 - st.foam - st.gap : b[1] * 0.53) - o[1], z: (h ? 0 : b[2] / 2 - d.l * 0.47 - st.foam - st.gap - 18) - o[2] }; }
 
-// --- vykreslení stavu -----------------------------------------------------
-function order(info) { // číslování shora dolů, zleva doprava
-  const s = [...info].sort((a, b) => (Math.round((b.c[1] - a.c[1]) / 14) || a.c[0] - b.c[0])), o = []; s.forEach((p, i) => { o[p.id] = i; }); return o;
+// --- díly -----------------------------------------------------------------
+function piecesOf(c) {
+  const r = M.pieces(c), o = [...r.info].sort((a, b) => (Math.round((b.c[1] - a.c[1]) / 14) || a.c[0] - b.c[0])), n = []; o.forEach((p, i) => { n[p.id] = i; });
+  const id = Int32Array.from(r.id, (x) => n[x]), { C } = M.faceData(c), list = o.map((p, i) => { let b = -1, d = Infinity; for (let f = 0; f < id.length; f++) if (id[f] === i) { const e = Math.hypot(C[3 * f] - p.c[0], C[3 * f + 1] - p.c[1], C[3 * f + 2] - p.c[2]); if (e < d) { d = e; b = f; } } return { n: i, area: p.area, chi: p.chi, nb: new Set([...p.nb.keys()].map((x) => n[x])), at: b }; });
+  return { id, list, loose: r.dangling };
 }
-function refresh(sync = true) {
-  if (!st) return; const seams = step === 'seams' || step === 'flat';
-  if (seams && info?.mesh !== st.mesh) { info = M.pieces(st.mesh); info.mesh = st.mesh; info.order = order(info.info); }
-  const o = { scale: st.scale, sym: st.sym, sel: step === 'part', tint: $('#tint').checked };
-  if (seams) Object.assign(o, { piece: info.id, order: info.order, hi, near: hi >= 0 ? new Set(info.info[hi]?.nb.keys()) : null, loose: info.dangling });
-  view.show(st.mesh, o); view.setHead(st.headOn && st.kind !== 'prop' && step === 'size' ? { circ: st.circ * 10, ...st.head } : null);
-  view.axis(step === 'seams' && live?.type === 'horn' ? live.ax.C : null); anchors(); if (sync) ui(); panel(); labels(); hint(); if (step === 'flat') showFlat();
+const label = (n) => 'A' + (n + 1);
+const pieceFaces = (n) => new Set([...pc.id].map((p, f) => (p === n ? f : -1)).filter((f) => f >= 0));
+function pickPiece(n) { hi = n === hi ? -1 : n; if (hi >= 0 && sel.mode === 'p') sel.set = new Set([hi]); paint(); panels(); }
+
+// --- překreslení ----------------------------------------------------------
+let version = 0, ver = new WeakMap(); const verOf = (c) => { if (!ver.has(c)) ver.set(c, ++version); return ver.get(c); };
+function refresh() {
+  if (!st) return; const c = st.cage, same = seen && seen.T === c.T, r = ALPHA();
+  if (!same) { fine = derive(c, r); view.load(fine, c); } else if (seen.P !== c.P || seen.H !== c.H || seen.r !== r) { place(fine, c, r); seamsOf(fine, c); view.move(c, true); } else if (seen.S !== c.S) { seamsOf(fine, c); view.cage = c; }
+  seen = { T: c.T, P: c.P, S: c.S, H: c.H, r }; pc = piecesOf(c); if (hi >= pc.list.length) hi = -1; const lim = sel.mode === 'v' ? c.P.length / 3 : sel.mode === 'f' ? c.T.length / 3 : pc.list.length; if (sel.mode !== 'e') sel.set = new Set([...sel.set].filter((x) => x < lim)); else { const K = M.edgeMap(c); sel.set = new Set([...sel.set].filter((k) => K.has(k))); }
+  paint(); panels(); later();
 }
-function ui() {
-  $('#undo').disabled = !past.length; $('#redo').disabled = !future.length; $('#save').disabled = false;
-  $('#detail').value = st.detail; $('#smooth').value = st.smooth; outs();
-  const b = size(); ['dx', 'dy', 'dz'].forEach((k, i) => { if (document.activeElement !== $('#' + k)) $('#' + k).value = cz(b[i] / 10); });
-  $('#circ').value = cz(st.circ); $('#gap').value = cz(st.gap); $('#headOn').checked = st.headOn; const bb = M.bbox(st.mesh.P); for (const [i, d] of [['#headY', 1], ['#headZ', 2]]) { const e = $(i), c = bb.mid[d] * st.scale; e.min = Math.round(c - 200); e.max = Math.round(c + 200); e.value = st.head[d === 1 ? 'y' : 'z']; }
-  const press = (id, v) => $$(`#${id} button`).forEach((x) => x.setAttribute('aria-pressed', x.dataset.v === String(v)));
-  press('paper', st.paper); press('bevel', st.bevel); $('#bend').checked = st.bend; press('kind', st.kind); press('foam', st.foam); press('mode', mode);
-  $$('.headonly').forEach((e) => { e.hidden = st.kind === 'prop'; }); $('.headpos').hidden = !st.headOn || st.kind === 'prop'; $('#headOn').parentElement.hidden = st.kind === 'prop';
-  $$('[data-mode]').forEach((e) => { e.hidden = e.dataset.mode !== mode; });
-  $('#half').textContent = st.sym ? 'Vrátit celý model' : 'Pracovat jen s půlkou'; const any = st.mesh.sel.some((x) => x); for (const i of ['keep', 'drop', 'unsel']) $('#' + i).disabled = !any;
-  $$('[data-tool]').forEach((e) => e.setAttribute('aria-pressed', e.dataset.tool === tool)); $('#brushRow').hidden = tool !== 'brush'; $('#visRow').hidden = tool !== 'lasso';
-  $('#hornGo').textContent = live?.type === 'horn' ? 'Rozdělit znovu' : 'Rozdělit na pruhy';
+function paint() {
+  if (!st || !pc) return; const P = sel.mode === 'p' ? [...sel.set][0] ?? -1 : hi; view.paint({ scale: st.scale, org: st.org, sym: st.sym, pc, hi: P, near: P >= 0 ? pc.list[P]?.nb : null, show: { ...show, dots: show.dots && sel.mode === 'v' }, sel, xray: opt.xray });
+  view.setHead(st.headOn && st.kind !== 'prop' ? { circ: st.circ * 10, ...st.head } : null); view.axis(null); gizmo(); labels(); sheets.hi = P; sheets.near = P >= 0 ? pc.list[P]?.nb : null; sheets.draw(); ctx(); foot();
 }
-function outs() {
-  $('#detailOut').textContent = st ? `${cz(st.shape, 0)} plošek` : ''; $('#smoothOut').textContent = $('#smooth').value; $('#brushOut').textContent = `${$('#brush').value} mm`; $('#countOut').textContent = $('#count').value + (st?.sym ? ' na půlku' : '');
-  const n = +$('#strips').value; $('#turn').max = Math.round(360 / n) - 1; $('#stripsOut').textContent = n; $('#turnOut').textContent = $('#turn').value + '°'; $('#crossOut').textContent = $('#cross').value;
+let lab = []; function labels() {
+  const box = $('#labels'); box.replaceChildren(); lab = []; if (!show.num || pc.list.length > 90 || pc.list.length < 2) return; const { mesh: m, par, B } = fine, best = new Map(); for (let i = 0; i < par.length; i++) { const d = Math.abs(B[9 * i] - 1 / 3) + Math.abs(B[9 * i + 1] - 1 / 3) + Math.abs(B[9 * i + 2] - 1 / 3), b = best.get(par[i]); if (!b || d < b[0]) best.set(par[i], [d, i]); }
+  for (const p of pc.list) { const i = best.get(p.at)[1], q = [0, 1, 2].map((d) => (m.P[3 * m.T[3 * i] + d] + m.P[3 * m.T[3 * i + 1] + d] + m.P[3 * m.T[3 * i + 2] + d]) / 3), e = document.createElement('b'); e.textContent = label(p.n); if (p.n === (sel.mode === 'p' ? [...sel.set][0] : hi)) e.className = 'hi'; box.append(e); lab.push({ e, p: q }); } placeLabels();
 }
-const label = (i) => 'A' + (info.order[i] + 1);
-function panel() {
-  if ((step !== 'seams' && step !== 'flat') || !info) return; const fl = step === 'flat' ? flat?.res : null; const s2 = st.scale * st.scale / 100, L = [...info.info].sort((a, b) => info.order[a.id] - info.order[b.id]);
-  $('#pcount').textContent = L.length; const d = $('#pinfo'); d.replaceChildren(); const add = (t, bad) => { const p = document.createElement('p'); p.textContent = t; if (bad) p.className = 'bad'; d.append(p); };
-  add(`Plocha ${cz(L.reduce((s, p) => s + p.area, 0) * s2 * (st.sym ? 2 : 1), 0)} cm²${st.sym ? ' i s druhou půlkou' : ''}, pěna ${st.foam} mm.`);
-  if (info.dangling.size && step === 'flat') add('Nedokončený šev je na střihu jako zástřih.');
-  if (info.dangling.size && step === 'seams') {
-    add('Oranžový šev nikde nekončí. Dotáhni ho k jinému švu nebo k okraji, jinak díl nerozdělí.', true);
-    const b = document.createElement('button'); b.textContent = 'Dotáhnout za mě'; b.id = 'join'; b.onclick = joinEnds; d.append(b);
-  }
-  if (hi >= 0 && info.info[hi]) add(`${label(hi)} sousedí s ${[...info.info[hi].nb.keys()].sort((a, b) => info.order[a] - info.order[b]).map(label).join(', ') || 'ničím'}.`);
-  const ul = $('#plist'); ul.replaceChildren();
-  for (const p of L) {
-    const li = document.createElement('li'), b = document.createElement('button'), n = document.createElement('b'), t = document.createElement('span'); n.textContent = label(p.id); t.textContent = `${cz(p.area * s2, p.area * s2 < 10 ? 1 : 0)} cm²`; b.append(n, t);
-    const w = fl ? flatNote(fl.pieces[p.id], t) : p.chi === 2 ? 'Uzavřený dokola, přidej šev' : p.chi <= 0 ? 'Má v sobě otvor nebo obepíná trubku' : p.area * s2 < 2 ? 'Hodně malý díl' : ''; if (w) { const s = document.createElement('small'); s.textContent = w; b.append(s); }
-    b.setAttribute('aria-pressed', p.id === hi); b.onclick = () => { hi = hi === p.id ? -1 : p.id; refresh(); }; li.append(b); ul.append(li);
-  }
-}
-let lab = [];
-function labels() {
-  const box = $('#labels'); box.replaceChildren(); lab = []; if ((step !== 'seams' && step !== 'flat') || !info || info.info.length > 80) return;
-  const { C, N } = M.faceData(st.mesh), best = info.info.map(() => [-1, Infinity]);
-  for (let f = 0; f < info.id.length; f++) { const p = info.id[f], c = info.info[p].c, d = Math.hypot(C[3 * f] - c[0], C[3 * f + 1] - c[1], C[3 * f + 2] - c[2]); if (d < best[p][1]) best[p] = [f, d]; }
-  info.info.forEach((p) => { const f = best[p.id][0], e = document.createElement('b'); e.textContent = label(p.id); if (p.id === hi) e.className = 'hi'; box.append(e); lab.push({ e, p: [0, 1, 2].map((d) => C[3 * f + d] + 1.2 * N[3 * f + d] / st.scale) }); });
-  placeLabels();
-}
-function placeLabels() { for (const l of lab) { const [x, y, z] = view.toScreen(l.p), on = z < 1 && view.visible(l.p); l.e.style.display = on ? '' : 'none'; if (on) l.e.style.transform = `translate(${x.toFixed(1)}px,${y.toFixed(1)}px)`; } }
+function placeLabels() { if (!lab.length) return; const b = view.cv.getBoundingClientRect(); for (const l of lab) { const [x, y, z] = view.scr(l.p), on = z < 1 && view.visible(l.p); l.e.style.display = on ? '' : 'none'; if (on) l.e.style.transform = `translate(${(x - b.left).toFixed(1)}px,${(y - b.top).toFixed(1)}px)`; } }
 view.after = placeLabels;
 
-// --- střih ----------------------------------------------------------------
-let flat = null; const sheets = new Sheets($('#paperview'), (id) => { hi = id === hi ? -1 : id; refresh(); });
-// Poznámka k dílu: co se při lepení musí vytáhnout nebo opravit
-function flatNote(p, t) {
-  if (!p) return ''; if (p.problem) return 'Uzavřený dokola, do roviny nejde. Přidej šev.'; t.textContent += p.gap >= 0.95 ? `, vmáčknout do ${cz(p.gap, 0)}\u00a0mm` : ', hrany sedí';
-  if (p.flips > 3) return 'Díl se nedá narovnat, rozděl ho dalším švem.'; if (p.cross) return 'V rovině se překrývá sám přes sebe. Rozděl ho, u rohu přidej příčný řez.'; if (p.stretch > 0.09) return 'Hodně kulatý díl, pěna by se musela moc natáhnout. Přidej šev.'; if (p.gap > 5) return 'Velký rozdíl hran, lepší bude přidat šev.'; return '';
+// --- výpočet střihu ve vedlejším vlákně ------------------------------------
+// held: klíč střihu, který má v paměti vedlejší vlákno; tisk smí vyjít jen z něj
+let held = '', failed = '', why = '', wk = null, rid = 0, flat = null, want = null, running = false; const wait = new Map(); { const code = $('#wk').textContent, got = (e) => { const w = wait.get(e.data.id); wait.delete(e.data.id); if (e.data.err) w?.[1](new Error(e.data.err)); else w?.[0](e.data.r); }; try { wk = new Worker(URL.createObjectURL(new Blob([code], { type: 'text/javascript' }))); wk.onmessage = got; } catch { const s = document.createElement('script'); window.__wself = { postMessage: (d) => got({ data: d }) }; s.textContent = `(function(self){${code}})(window.__wself)`; document.head.append(s); wk = { postMessage: (d) => setTimeout(() => window.__wself.onmessage({ data: d })) }; } }
+const rpc = (op, d = {}) => new Promise((ok, no) => { const id = ++rid; wait.set(id, [ok, no]); wk.postMessage({ id, op, ...d }); });
+const flatKey = () => [verOf(st.cage), st.scale, st.foam, st.bend, st.round].join(), fullKey = () => [flatKey(), st.bevel, st.paper].join();
+const current = () => flat?.key === fullKey() && held === flat.key;
+let lt; const later = () => { clearTimeout(lt); if (flat?.key !== fullKey()) $('#plackaMsg').textContent = 'Přepočítávám střih'; lt = setTimeout(compute, 280); };
+async function compute() {
+  if (!st || current()) { if (st) msg(); return; } if (running) { want = true; return; } running = true; const k = fullKey(), m = fine.mesh, label2 = Int32Array.from(fine.par, (f) => pc.id[f]);
+  try { held = ''; const r = await rpc('flat', { k: flatKey(), P: m.P, T: m.T, S: [...m.S], label: label2, scale: st.scale, foam: st.foam, bend: st.bend, bevel: st.bevel, paper: st.paper, sym: st.sym }); held = k; failed = ''; if (k === fullKey()) { const keep = !!flat && flat.lay.pages === r.lay.pages; flat = { key: k, lay: r.lay, draw: new Map(r.draw), pieces: r.pieces }; sheets.set(flat.lay, flat.draw, keep); msg(); list(); props(); } } catch (e) { console.warn(e); failed = k; why = /^Díl /.test(e.message) ? e.message : 'Střih se nepodařilo spočítat.'; $('#plackaMsg').textContent = why; }
+  running = false; want = false; if (!current() && failed !== fullKey()) later();
 }
-const pname = (i) => label(i);
-async function showFlat() {
-  const k = [st.scale, st.foam, st.bend].join(), k2 = [k, st.bevel, st.paper].join(); if (flat?.m === st.mesh && flat.k2 === k2) { sheets.hi = hi; sheets.near = hi >= 0 ? new Set(info.info[hi]?.nb.keys()) : null; sheets.draw(); return; }
-  const mesh = st.mesh; await busy(() => {
-    if (st.mesh !== mesh || step !== 'flat') return; const res = flat?.m === mesh && flat.k === k ? flat.res : layFlat(mesh, { scale: st.scale, foam: st.foam, bend: st.bend, sym: st.sym });
-    const { W, H } = PAPER[st.paper], ok = res.pieces.filter((p) => p.loops.length), lay = pack(ok.map((p) => ({ id: p.id, P: p.loops[0].map((e) => e.p) })), W, H), an = new Map(lay.place.map((p) => [p.id, p.angle]));
-    const draw = new Map(ok.map((p) => [p.id, drawPiece(res, p, an.get(p.id), { foam: st.foam, bevel: st.bevel, name: pname, rank: (i) => info.order[i], sym: !!st.sym })]));
-    flat = { m: mesh, k, k2, res, lay, draw }; sheets.hi = hi; sheets.near = null; sheets.set(lay, draw); const n = lay.pages, big = lay.groups.filter((g) => g.cols * g.rows > 1).length;
-    $('#sheetNote').textContent = `${n} ${n === 1 ? 'list' : n < 5 ? 'listy' : 'listů'} a úvodní strana s přehledem. ${big ? 'Velké díly se slepí z více listů, červená čára ukazuje kde.' : 'Každý díl se vejde na jeden list.'}`; panel();
-    $('#pdf').disabled = $('#svg').disabled = !ok.length; const bad = res.pieces.length - ok.length; if (bad) toast('Uzavřené díly ve střihu chybí. Vrať se na Švy a rozděl je.', true);
-  });
-}
-const give = (blob, ext) => { const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = (name.replace(/\.[^.]+$/, '') || 'strih').replace(/[^\p{L}\d ._-]/gu, '') + ext; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 20000); };
-async function makePdf() {
-  if (!flat?.lay) return; await busy(async () => {
-    const { lay, draw, res } = flat, was = hi; hi = -1; refresh(false); const tags = lab.map((l, i) => ({ p: l.p, t: l.e.textContent })), b = size(), n = draw.size, title = name.replace(/\.[^.]+$/, '');
-    const images = [[0.35, 0.22, 1], [-0.95, 0.3, -0.55]].map((d) => view.shot(d, 1000, 820, tags)); hi = was; refresh(false);
-    const sh = [cover(lay, draw, st.paper, { title: title[0].toUpperCase() + title.slice(1), size: b.map((x) => cz(x / 10)).join(' × ') + ' cm', foam: st.foam, count: `${n} ${n === 1 ? 'díl' : n < 5 ? 'díly' : 'dílů'}${st.sym ? ' na půlku' : ''}`, images, sym: !!st.sym })];
-    lay.groups.forEach((g, gi) => { for (let r = 0; r < g.rows; r++) for (let c = 0; c < g.cols; c++) sh.push(sheet(lay, draw, st.paper, gi, c, r)); }); give(await pdf(sh, title), '.pdf'); toast('PDF je hotové. Tiskni ho na 100 %.');
-  });
-}
-const makeSvg = () => { if (flat?.lay) { give(new Blob([svg(flat.lay, flat.draw, pname)], { type: 'image/svg+xml' }), '.svg'); toast('SVG je hotové, vrstvy má zvlášť.'); } };
+function msg() { if (!flat) return; const bad = flat.pieces.filter((p) => p.problem).length, n = flat.lay.pages, big = flat.lay.groups.some((g) => g.cols * g.rows > 1); $('#plackaMsg').textContent = bad ? (n ? `${many(bad, 'díl je uzavřený', 'díly jsou uzavřené', 'dílů je uzavřených')} a do roviny nejde.` : 'Model je uzavřený dokola. Rozděl ho švy.') : ''; $('#sheetNote').textContent = n ? `${many(n, 'list', 'listy', 'listů')} a úvodní strana. ${big ? 'Velké díly se slepí z více listů.' : 'Každý díl se vejde na jeden list.'}` : 'Zatím není co tisknout.'; }
+const flatNow = async () => { clearTimeout(lt); for (let i = 0; i < 1500 && !current(); i++) { if (!running) { await compute(); if (failed === fullKey()) break; } else await new Promise((r) => setTimeout(r, 60)); } if (!current()) throw new Error(failed === fullKey() ? why : 'Střih se ještě počítá, zkus to za chvíli.'); };
+const makePdf = () => busy(async () => { await flatNow(); if (!flat?.lay.pages) throw new Error('Není co tisknout. Nejdřív model rozděl švy na díly.'); const keep = [sel, hi]; sel = { mode: 'p', set: new Set() }; hi = -1; paint(); const tags = lab.map((l) => ({ p: l.p, t: l.e.textContent })), b = size(), n = flat.draw.size, images = [[0.35, 0.22, 1], [-0.95, 0.3, -0.55]].map((d) => view.shot(d, 1000, 820, tags)); [sel, hi] = keep; paint();
+  give(await rpc('pdf', { cover: { title: name || 'Střih', size: b.map((x) => cz(x / 10)).join(' × ') + ' cm', foam: st.foam, count: many(n, 'díl', 'díly', 'dílů') + (st.sym ? ' na půlku' : ''), images } }), (name || 'strih') + '.pdf'); toast('PDF je hotové. Tiskni ho na 100 %.'); });
+const makeSvg = () => busy(async () => { await flatNow(); if (!flat?.lay.pages) throw new Error('Není co uložit. Nejdřív model rozděl švy na díly.'); give(new Blob([await rpc('svg')], { type: 'image/svg+xml' }), (name || 'strih') + '.svg'); });
 
-const TOUCH = matchMedia('(pointer:coarse)').matches;
-const HINT = { look: () => (step === 'seams' ? 'Klikni na díl a uvidíš jeho sousedy.' : ''), brush: () => (TOUCH ? 'Táhni po modelu. Vedle modelu otáčíš.' : 'Táhni po modelu. S klávesou Alt označení mažeš.'), lasso: () => (TOUCH ? 'Obkresli část modelu.' : 'Obkresli část modelu. S klávesou Alt označení mažeš.'), slice: () => 'Táhni rovnou čáru přes model. Menší část se označí.', lump: () => 'Klikni na samostatný kus modelu.', draw: () => (chain.length ? (TOUCH ? 'Ťukni na další bod, nebo dokonči šev dvojím ťuknutím.' : 'Klikni na další bod, nebo dokonči šev klávesou Enter či dvojklikem.') : 'Klikej body švu, nebo ho nakresli tažením. Konec se přichytí k okraji a k jinému švu.'), erase: () => 'Klikni na šev, který chceš smazat.', base: () => 'Klikni na okraj nebo dno, kde roh začíná.', tip: () => 'Klikni na špičku rohu.' };
-function hint() { $('#hint').textContent = st ? HINT[tool]() : ''; }
+// --- výběr ----------------------------------------------------------------
+const selV = () => { const c = st.cage, V = new Set(); if (sel.mode === 'v') return new Set(sel.set); if (sel.mode === 'e') for (const k of sel.set) for (const v of M.unkey(k)) V.add(v); if (sel.mode === 'f') for (const f of sel.set) for (let i = 0; i < 3; i++) V.add(c.T[3 * f + i]); if (sel.mode === 'p') for (let f = 0; f < pc.id.length; f++) if (sel.set.has(pc.id[f])) for (let i = 0; i < 3; i++) V.add(c.T[3 * f + i]); return V; };
+const selF = () => { const c = st.cage, F = new Set(); if (sel.mode === 'f') return new Set(sel.set); if (sel.mode === 'p') { pc.id.forEach((p, f) => sel.set.has(p) && F.add(f)); return F; } const V = selV(); for (let f = 0; f < c.T.length / 3; f++) if ([0, 1, 2].every((i) => V.has(c.T[3 * f + i]))) F.add(f); return F; };
+const selE = () => { if (sel.mode === 'e') return new Set(sel.set); const V = selV(), K = new Set(); for (const k of M.edgeMap(st.cage).keys()) { const [a, b] = M.unkey(k); if (V.has(a) && V.has(b)) K.add(k); } return K; };
+function setMode(m) { if (!st) { sel.mode = m; return; } if (m === sel.mode) return; const V = selV(), F = selF(), K = selE(); sel = { mode: m, set: m === 'v' ? V : m === 'e' ? K : m === 'f' ? F : new Set([...F].map((f) => pc.id[f]).slice(0, 1)) }; hi = -1; paint(); panels(); }
+const everything = () => new Set(sel.mode === 'v' ? st.cage.T : sel.mode === 'e' ? M.edgeMap(st.cage).keys() : sel.mode === 'f' ? Array.from({ length: st.cage.T.length / 3 }, (_, i) => i) : pc.list.map((p) => p.n));
+const setSel = (s) => { sel.set = s; paint(); panels(); };
+function grow() { const V = selV(), c = st.cage, N = new Set(V); for (let f = 0; f < c.T.length; f += 3) if ([0, 1, 2].some((i) => V.has(c.T[f + i]))) for (let i = 0; i < 3; i++) N.add(c.T[f + i]); const m = sel.mode; sel = { mode: 'v', set: N }; if (m !== 'v') { const s = m === 'f' ? selF() : m === 'e' ? selE() : null; sel = s ? { mode: m, set: s } : { mode: 'v', set: N }; } paint(); panels(); }
+function linked() { const { id } = M.components(st.cage), F = selF(), V = selV(), G = new Set([...F].map((f) => id[f])); for (let i = 0; i < st.cage.T.length; i++) if (V.has(st.cage.T[i])) G.add(id[(i / 3) | 0]); if (!G.size) return toast('Nejdřív vyber aspoň jeden bod kusu.'); sel = { mode: 'f', set: new Set([...id].map((g, f) => (G.has(g) ? f : -1)).filter((f) => f >= 0)) }; paint(); panels(); }
+// Celá smyčka: okraj, nebo úsek švu
+function loopOf(k) { const c = st.cage, L = M.edgeMap(c).get(k); if (c.S.has(k)) return M.seamChain(c, k); if (L?.length === 1) { const l = M.boundaryLoops(c).find((x) => x.v.some((v, i) => i && M.key(v, x.v[i - 1]) === k)); return new Set(l.v.slice(1).map((v, i) => M.key(v, l.v[i]))); } return new Set([k]); }
 
-function go(s) { if (!st && s !== 'model') { toast('Nejdřív vyber 3D model nebo ukázku.'); return; } const prev = step; step = s; $('#toast').hidden = true; document.body.dataset.step = s; $$('#steps button').forEach((b) => (b.dataset.go === s ? b.setAttribute('aria-current', 'step') : b.removeAttribute('aria-current'))); setTool('look'); $('#left').scrollTop = 0; $('main').scrollTop = 0; refresh(); if (s === 'flat') { view.resize(); view.fit(); } else if (prev === 'flat') { view.resize(); view.fit(); } }
-function setTool(t) { endChain(false); tool = t; $('#stage').dataset.cursor = t === 'look' ? '' : 'cross'; view.ctl.mouseButtons = t === 'look' ? { LEFT: 0, MIDDLE: 1, RIGHT: 2 } : { LEFT: 0, MIDDLE: 2, RIGHT: 0 }; if (st) { ui(); hint(); } }
+// --- úpravy ---------------------------------------------------------------
+const commit = (c, s) => { if (!c) return false; push(); st.cage = c; live = null; if (s) sel = s; refresh(); return true; };
+const seamEdit = (fn) => { const c = { ...st.cage, S: new Set(st.cage.S), H: new Set(st.cage.H) }; fn(c); commit(c); };
+// Smazané plošky zmizí i ze zdroje, aby se při změně počtu trojúhelníků nevrátily
+function cutSource(c, F) { const near = nearestFace(c), { C } = M.faceData(M.makeMesh(st.src.P, st.src.T)), y = st.sym, T = []; for (let f = 0; f < C.length / 3; f++) { const p = [C[3 * f], C[3 * f + 1], C[3 * f + 2]]; if (y && p[y.axis] < y.at) p[y.axis] = 2 * y.at - p[y.axis]; if (!F.has(near(...p))) T.push(st.src.T[3 * f], st.src.T[3 * f + 1], st.src.T[3 * f + 2]); } if (T.length < 12) return st.src; const r = M.compact(M.makeMesh(st.src.P, T)); return { P: r.P, T: r.T }; }
+function removeFaces(F) { const c = st.cage; if (!F.size) return; if (F.size >= c.T.length / 3) return toast('Tím by z modelu nic nezbylo.', true); const src = cutSource(c, F), r = E.deleteFaces(c, F); push(); st.src = src; st.cage = r; live = null; sel.set = new Set(); refresh(); }
+function remove() { if (!sel.set.size) return; if (sel.mode === 'v') { const r = E.dissolve(st.cage, sel.set); if (!r.T.length) return toast('Tím by z modelu nic nezbylo.', true); commit(r, { mode: 'v', set: new Set() }); } else if (sel.mode === 'e') { const F = new Set(), K = M.edgeMap(st.cage); for (const k of sel.set) for (const f of K.get(k)) F.add(f); removeFaces(F); } else removeFaces(selF()); }
+const hold = (v) => onPlane(st.cage, v, st.sym);
+const moved = (fn) => { const c = st.cage, P = c.P.slice(); for (const v of selV()) { const p = fn([P[3 * v], P[3 * v + 1], P[3 * v + 2]], v); keepSide(p, v); P.set(p, 3 * v); } commit({ ...c, P }); };
+const keepSide = (p, v) => { const y = st.sym; if (!y) return; if (hold(v)) p[y.axis] = y.at; else if (p[y.axis] < y.at + 0.02) p[y.axis] = y.at + 0.02; };
+const centre = (V) => { const s = [0, 0, 0]; for (const v of V) for (let d = 0; d < 3; d++) s[d] += st.cage.P[3 * v + d] / V.size; return s; };
+let projSrc = null; const toSource = () => { if (projSrc?.s !== st.src) projSrc = { s: st.src, f: projector(st.src) }; return projSrc.f; };
+const need = (n, t) => { if (selV().size >= n) return true; toast(t); return false; };
+function join() { // konce švů k nejbližšímu okraji nebo švu
+  seamEdit((m) => { for (let i = 0; i < 80; i++) { const bd = new Set(M.boundaryLoops(m).flatMap((l) => l.v)), g = M.seamGraph(m.S), end = [...g].find(([v, L]) => L.length === 1 && !bd.has(v)); if (!end) break; const own = new Set(), v = end[0]; let p = -1, c = v; for (;;) { own.add(c); if (c !== v && (g.get(c).length !== 2 || bd.has(c))) break; const n = g.get(c).find((x) => x !== p); p = c; c = n; } const to = new Set([...bd, ...g.keys()].filter((x) => !own.has(x))), nb = M.pathGraph(m, 1).map((L, k) => (own.has(k) ? L.filter(([u]) => u === v || !own.has(u)) : L)), r = M.dijkstra(nb, [v], { to }); if (r.end < 0) { m.S.delete(M.key(v, g.get(v)[0])); continue; } M.addPath(m, M.pathTo(r.prev, r.end)); } });
+}
+let picks = {}, axes = new WeakMap(); const axisOf = () => { const k = JSON.stringify(picks); let a = axes.get(st.src); if (!a || a.k !== k) { const m = M.refine(M.orient(M.makeMesh(st.src.P, st.src.T)), Math.sqrt(2.309 * M.faceData(st.src).A.reduce((x, y) => x + y, 0) / 14000), null), near = (p) => { let b = 0, d = Infinity; for (let v = 0; v < m.P.length / 3; v++) { const e = (m.P[3 * v] - p[0]) ** 2 + (m.P[3 * v + 1] - p[1]) ** 2 + (m.P[3 * v + 2] - p[2]) ** 2; if (e < d) { d = e; b = v; } } return b; }; a = { k, ax: hornAxis(m, { base: picks.base ? near(picks.base) : null, tip: picks.tip ? near(picks.tip) : null }) }; axes.set(st.src, a); } return a.ax; };
+function horn() { const ax = axisOf(), c = hornCage(ax, { strips: +$('#strips').value, turn: +$('#turn').value, cross: +$('#cross').value, rings: +$('#rings').value, caps: $('#caps').checked }); st.cage = c; st.sym = null; sel.set = new Set(); live = { type: 'horn' }; hi = -1; return ax.note; }
+const doHorn = () => busy(() => { const p = snap(), again = live?.type === 'horn'; const note = horn(); if (!again) push(p); refresh(); if (!again && note) toast(note); });
+function auto() { const f = live.from, c = { ...f, S: new Set(), H: new Set(f.H) }; proposeSeams0(c); st.cage = c; hi = -1; }
+const proposeSeams0 = (c) => { const r = proposeSeams(M.cloneMesh(c), +$('#count').value, null, true); c.S = r.S; if ($('#straight').checked) c.P = E.straighten(c, toSource()).P; };
+const doAuto = () => busy(() => { if (live?.type !== 'auto') { push(); live = { type: 'auto', from: st.cage }; } const l = live; auto(); live = l; refresh(); });
+function toggleSym() { if (st.sym) { commitSym(unhalve(st.cage, st.sym), null); return; } const f = M.cloneMesh(st.cage), s = findSymmetry(f, projector(f)); if (s.rel > 0.02) { ui(); return toast('Půlky modelu se moc liší, souměrně upravovat nejde. Otoč ho čelem dopředu.', true); } const y = { axis: s.axis, at: s.at }; commitSym(halve(f, y), y); }
+const commitSym = (c, y) => { push(); st.cage = c; st.sym = y; live = null; sel.set = new Set(); refresh(); };
+function turn(a) { const i = (a + 1) % 3, j = (a + 2) % 3, T = (P) => { const Q = P.slice(); for (let v = 0; v < P.length; v += 3) { Q[v + i] = -P[v + j]; Q[v + j] = P[v + i]; } return Q; }, had = st.sym; push(); let c = had ? unhalve(st.cage, had) : M.cloneMesh(st.cage); c.P = T(c.P); st.src = { P: T(st.src.P), T: st.src.T }; st.sym = null; if (had) { const s = findSymmetry(c, projector(c)); if (s.rel < 0.02) { st.sym = { axis: s.axis, at: s.at }; c = halve(c, st.sym); } } st.cage = c; st.org = seat(c, st.sym); live = null; sel.set = new Set(); picks = {}; if (st.kind !== 'prop') placeHead(); refresh(); view.fit(); }
 
-// --- úpravy sítě ----------------------------------------------------------
-const edit = (fn) => { push(); const m = M.cloneMesh(st.mesh); st.mesh = fn(m) || m; live = null; hi = -1; refresh(); };
-function keepSel(want) {
-  const m = st.mesh, n = m.sel.reduce((s, x) => s + x, 0); if (n === (want ? 0 : m.sel.length)) return toast('Tím by z modelu nic nezbylo.', true);
-  return busy(() => edit((q) => { let r = M.keepFaces(q, (f) => !!q.sel[f] === want); r.sel.fill(0); st.cut = true; r = M.dropCrumbs(r); smoothRim(r); r = retidy(r, st.project); r.sel.fill(0); return r; }));
-}
-// Okraj po štětci a laso je zubatý; vyhladit, ale nechat původní okraje modelu
-function smoothRim(m) { const keep = new Set(m.S); const E = M.edgeMap(m), g = new Map(); for (const [k, L] of E) if (L.length === 1) { const [a, b] = M.unkey(k); (g.get(a) || g.set(a, []).get(a)).push(b); (g.get(b) || g.set(b, []).get(b)).push(a); } for (let i = 0; i < 12; i++) { const Q = m.P.slice(); for (const [v, L] of g) if (L.length === 2) { const p = [0, 1, 2].map((d) => 0.5 * m.P[3 * v + d] + 0.25 * (m.P[3 * L[0] + d] + m.P[3 * L[1] + d])), q = st.project(p); for (let d = 0; d < 3; d++) Q[3 * v + d] = q[d]; } m.P = Q; } m.S = keep; }
-function half() {
-  if (st.sym) { // dozrcadlit a svařit
-    return busy(() => edit((m) => {
-      const { axis, at } = st.sym, n = m.P.length / 3, P = [...m.P], T = [...m.T], map = new Int32Array(n), bd = new Set(M.boundaryLoops(m).flatMap((l) => l.v));
-      for (let v = 0; v < n; v++) { if (bd.has(v) && Math.abs(m.P[3 * v + axis] - at) < 0.05) { map[v] = v; continue; } map[v] = P.length / 3; for (let d = 0; d < 3; d++) P.push(d === axis ? 2 * at - m.P[3 * v + d] : m.P[3 * v + d]); }
-      for (let f = 0; f < m.T.length; f += 3) T.push(map[m.T[f]], map[m.T[f + 2]], map[m.T[f + 1]]);
-      const r = M.makeMesh(P, T); for (const k of m.S) { const [a, b] = M.unkey(k); r.S.add(k); r.S.add(M.key(map[a], map[b])); }
-      if (m.S.size) for (const [k, L] of M.edgeMap(m)) { const [a, b] = M.unkey(k); if (L.length === 1 && map[a] === a && map[b] === b) r.S.add(k); } st.sym = null; return r;
-    }));
-  }
-  return busy(() => {
-    const s = findSymmetry(st.mesh, st.project); if (s.rel > 0.012) throw new Error('Model souměrný není, půlky se liší. Otoč ho čelem dopředu a zkus to znovu.');
-    edit((m) => { const f = new Float64Array(m.P.length / 3); for (let v = 0; v < f.length; v++) f[v] = m.P[3 * v + s.axis] - s.at; const r = M.cutByField(m, f, { mark: false }), h = M.keepFaces(r, (t) => r.f[r.T[3 * t]] + r.f[r.T[3 * t + 1]] + r.f[r.T[3 * t + 2]] > 0);
-      for (const l of M.boundaryLoops(h)) for (const v of l.v) if (Math.abs(h.P[3 * v + s.axis] - s.at) < 0.6) h.P[3 * v + s.axis] = s.at; h.sel.fill(0); st.sym = { axis: s.axis, at: s.at }; return h; });
-    toast(`Půlky se liší v průměru o ${cz(s.err * st.scale)} mm. Pracuješ s jednou, druhá je světlá.`);
-  });
-}
-// K vnitřní stěně patří i úzký lem po obvodu: tloušťku stěny změří paprsky, lem se přibere až k ostré hraně
-function rimToo(m, sel, { N, C, nb }) {
-  const t = []; for (let f = 0; f < sel.length; f += Math.max(1, Math.floor(sel.length / 900))) if (sel[f]) { const n = [N[3 * f], N[3 * f + 1], N[3 * f + 2]], d = view.through([0, 1, 2].map((i) => C[3 * f + i] - 0.02 * n[i]), n.map((x) => -x)); if (d) t.push(d); }
-  if (t.length < 5) return; const w = t.sort((a, b) => a - b)[t.length >> 1] * 1.5, q = []; if (w > 30) return;
-  for (let f = 0; f < sel.length; f++) if (sel[f] && nb[f].some((g) => !sel[g])) q.push([f, f, false]);
-  const dot = (f, g) => N[3 * f] * N[3 * g] + N[3 * f + 1] * N[3 * g + 1] + N[3 * f + 2] * N[3 * g + 2];
-  while (q.length) { const [f, s, inRim] = q.pop(); for (const g of nb[f]) { if (sel[g] || Math.hypot(C[3 * g] - C[3 * s], C[3 * g + 1] - C[3 * s + 1], C[3 * g + 2] - C[3 * s + 2]) > w || (inRim && dot(f, g) < 0.75)) continue; sel[g] = 1; q.push([g, s, true]); } }
-}
-function markInner() {
-  busy(() => {
-    const m = st.mesh, { N, C, A } = M.faceData(m), b = M.bbox(m.P), c = b.mid.slice(); if (st.kind === 'mask') c[2] = b.lo[2] - b.size[2] * 0.1; if (st.sym) c[st.sym.axis] = st.sym.at;
-    const n = A.length, s = new Float64Array(n), E = M.edgeMap(m), nb = Array.from({ length: n }, () => []); for (const L of E.values()) if (L.length === 2) { nb[L[0]].push(L[1]); nb[L[1]].push(L[0]); }
-    for (let f = 0; f < n; f++) { const d = [0, 1, 2].map((i) => C[3 * f + i] - c[i]), l = Math.hypot(...d) || 1; s[f] = (N[3 * f] * d[0] + N[3 * f + 1] * d[1] + N[3 * f + 2] * d[2]) / l; }
-    for (let i = 0; i < 25; i++) { const q = s.slice(); for (let f = 0; f < n; f++) { let x = q[f], w = 1; for (const g of nb[f]) { const k = Math.max(0, N[3 * f] * N[3 * g] + N[3 * f + 1] * N[3 * g + 1] + N[3 * f + 2] * N[3 * g + 2]) ** 4; x += k * q[g]; w += k; } s[f] = x / w; } }
-    const sel = s.map((x) => (x < -0.05 ? 1 : 0)); rimToo(m, sel, { N, C, E, nb }); const got = sel.reduce((a, x, f) => a + x * A[f], 0) / A.reduce((a, x) => a + x, 0); if (got < 0.06) return toast('Vnitřní stěnu jsem nenašel, model má nejspíš jen jeden povrch.');
-    edit((q) => { q.sel = Uint8Array.from(sel); }); toast('Zkontroluj označení zezadu, oprav ho štětcem a pak ho odeber.');
-  });
-}
+// --- akce: nabídka, lišty a zkratky berou totéž ----------------------------
+const V1 = () => sel.set.size > 0, ok = () => !!st, isE = () => sel.mode === 'e' && V1();
+try { document.documentElement.classList.toggle('dark', localStorage.getItem('maskaneboplacka.vzhled') === 'dark'); } catch { /* nevadí */ }
+const A = {
+  welcome: ['Nový projekt', 'cube', '', () => $('#welcome').showModal()], open: ['Otevřít model nebo projekt', 'open', 'Ctrl+O', () => $('#file').click()], save: ['Uložit projekt', 'save', 'Ctrl+S', save, ok], pdf: ['Tisk 1:1', 'print', 'Ctrl+P', makePdf, ok], svg: ['Uložit střih jako SVG', 'svg', '', makeSvg, ok], obj: ['Uložit kostru jako OBJ', 'wire', '', exportObj, ok], 'sample:mask': ['Ukázka: maska', 'mask', '', () => sample('mask')], 'sample:horn': ['Ukázka: roh', 'horn', '', () => sample('horn')], 'sample:ball': ['Ukázka: koule', 'ball', '', () => sample('ball')],
+  undo: ['Zpět', 'undo', 'Ctrl+Z', undo, () => past.length > 0], redo: ['Znovu', 'redo', 'Ctrl+Y', redo, () => future.length > 0], del: ['Smazat', 'del', 'Del', remove, V1], merge: ['Sloučit body', 'merge', 'J', () => { if (!need(2, 'Vyber aspoň dva body.')) return; const V = selV(), y = st.sym, mid = centre(V); if (y && [...V].some(hold)) mid[y.axis] = y.at; const r = E.merge(st.cage, V, mid); if (!r) return toast('Tyhle body sloučit nejde.', true); commit(r, { mode: 'v', set: new Set([r.v]) }); }, () => ok() && selV().size > 1],
+  all: ['Vybrat vše', 'all', 'Ctrl+A', () => setSel(sel.set.size === everything().size ? new Set() : everything()), ok], none: ['Zrušit výběr', 'none', 'Esc', () => setSel(new Set()), V1], inv: ['Obrátit výběr', 'inv', 'Ctrl+I', () => setSel(new Set([...everything()].filter((x) => !sel.set.has(x)))), ok], grow: ['Rozšířit výběr', 'grow', 'G', grow, V1], linked: ['Vybrat celý kus', 'linked', 'P', linked, V1], loop: ['Vybrat celou smyčku', 'hole', 'U', () => setSel(new Set([...sel.set].flatMap((k) => [...loopOf(k)]))), isE], keep: ['Nechat jen vybrané', 'keep', '', () => { const F = selF(), N = st.cage.T.length / 3; if (!F.size) return toast('Vyber plošky, které mají zůstat.'); removeFaces(new Set(Array.from({ length: N }, (_, f) => f).filter((f) => !F.has(f)))); }, V1],
+  addface: ['Nová ploška z bodů', 'face', 'F', () => { const r = E.addFace(st.cage, selV()); if (!r) return toast('Vyber 3 nebo 4 body na okraji nebo kolem díry.', true); commit(r); }, () => ok() && selV().size > 2], hole: ['Zacelit díru', 'hole', '', () => { const K = M.edgeMap(st.cage), k = [...selE()].find((x) => K.get(x).length === 1), r = k && E.fillHole(st.cage, k); if (!r) return toast('Vyber hranu na okraji díry.', true); commit(r); }, V1], subdiv: ['Rozdělit plošky na menší', 'split', 'D', () => { const F = selF(); if (!F.size) return toast('Vyber plošky.'); const r = E.subdivide(st.cage, F), n0 = st.cage.P.length / 3; commit(lift(st.cage, r.m, n0, ALPHA()), { mode: 'f', set: r.faces }); }, V1], splite: ['Rozdělit hranu bodem', 'split', '', () => { const V = new Set(); let m = st.cage; const n0 = m.P.length / 3; for (const k of sel.set) { const r = E.splitAt(m, k); m = r.m; V.add(r.v); } commit(lift(st.cage, m, n0, ALPHA()), { mode: 'v', set: V }); }, isE], flip: ['Otočit hranu', 'flip', 'T', () => { if (sel.set.size !== 1) return toast('Vyber jednu hranu.'); const r = E.flip(st.cage, [...sel.set][0]); if (!r) return toast('Tuhle hranu otočit nejde. Je to šev nebo okraj.', true); commit(r, { mode: 'e', set: new Set() }); }, isE], collapse: ['Sbalit hranu do bodu', 'merge', '', () => { const [a, b] = M.unkey([...sel.set][0]), r = E.merge(st.cage, new Set([a, b]), hold(a) ? E1(a) : hold(b) ? E1(b) : null); if (!r) return; commit(r, { mode: 'v', set: new Set([r.v]) }); }, isE],
+  extr: ['Vytáhnout okraj', 'extr', 'E', () => { const K = M.edgeMap(st.cage), R = [...selE()].filter((k) => K.get(k).length === 1 && !M.unkey(k).every(hold)); if (!R.length) return toast('Vyber hrany na okraji. Dvojklik vybere celý okraj.', true); const c = st.cage, by = new Map(), h = 10 / st.scale; for (const k of R) { const [a, b] = M.unkey(k), f = K.get(k)[0], o = [0, 1, 2].map((i) => c.T[3 * f + i]).find((v) => v !== a && v !== b), P = (v, d) => c.P[3 * v + d], u = new THREE.Vector3(...[0, 1, 2].map((d) => P(b, d) - P(a, d))).normalize(), w = new THREE.Vector3(...[0, 1, 2].map((d) => (P(a, d) + P(b, d)) / 2 - P(o, d))); w.addScaledVector(u, -w.dot(u)).normalize(); for (const v of [a, b]) by.set(v, (by.get(v) || new THREE.Vector3()).add(w)); } for (const [v, w] of by) by.set(v, w.normalize().multiplyScalar(h).toArray().map((x, d) => (hold(v) && d === st.sym.axis ? 0 : x))); const r = E.extrude(c, new Set(R), by); commit(r.m, { mode: 'e', set: r.edges }); toast('Okraj je vytažený o 10 mm, táhni ho dál myší.'); }, V1],
+  relax: ['Uhladit vybrané', 'smooth', 'H', () => commit(E.smoothVerts(st.cage, selV(), 0.5, (v) => hold(v) && false) && fixPlane(E.smoothVerts(st.cage, selV(), 0.5))), V1], tosrc: ['Přichytit na původní model', 'src', '', () => { const f = toSource(); moved((p) => f(p)); }, V1], tomid: ['Posadit na osu souměrnosti', 'mid', '', () => { const c = st.cage, P = c.P.slice(); for (const v of selV()) P[3 * v + st.sym.axis] = st.sym.at; commit({ ...c, P }); }, () => V1() && !!st.sym], 'align:0': ['Zarovnat na stejné X', 'plane', '', () => align(0), V1], 'align:1': ['Zarovnat na stejné Y', 'plane', '', () => align(1), V1], 'align:2': ['Zarovnat na stejné Z', 'plane', '', () => align(2), V1],
+  floor: ['Postavit na podložku', 'floor', '', () => { push(); const o = st.org; st.org = seat(st.cage, st.sym); for (let d = 0; d < 3; d++) st.head['xyz'[d]] += (o[d] - st.org[d]) * st.scale * 0; refresh(); view.fit(); }, ok], 'turn:0': ['Předklonit o 90°', 'rot', '', () => turn(0), ok], 'turn:1': ['Otočit dokola o 90°', 'rot', '', () => turn(1), ok], 'turn:2': ['Položit na bok o 90°', 'rot', '', () => turn(2), ok],
+  inner: ['Odebrat vnitřní stěnu', 'extr', '', () => busy(async () => { const s = innerWall(st.src, st.kind === 'mask'); if (!s) throw new Error('Vnitřní stěnu jsem nenašel, model má nejspíš jen jeden povrch.'); const r = M.dropCrumbs(M.keepFaces(M.makeMesh(st.src.P, st.src.T), (f) => !s[f]), 0.01), src = { P: r.P, T: r.T }, c = await makeCage(src, { count: st.count, smoothing: st.smooth, sym: st.sym }); push(); st.src = src; st.cage = c; live = null; sel.set = new Set(); refresh(); toast('Zůstal jen vnější povrch a kostra se vytvořila znovu.'); }), ok], sym: ['Souměrná úprava', 'sym', 'Y', toggleSym, ok, () => !!st?.sym],
+  seam: ['Šev', 'sew', 'W', () => { const K = [...selE()].filter((k) => M.edgeMap(st.cage).get(k).length === 2), on = K.some((k) => !st.cage.S.has(k)); if (!K.length) return toast('Vyber hrany uvnitř modelu.'); seamEdit((c) => K.forEach((k) => (on ? c.S.add(k) : c.S.delete(k)))); }, V1], hard: ['Ostrá hrana', 'hard', '', () => { const K = [...selE()], on = K.some((k) => !st.cage.H.has(k)); seamEdit((c) => K.forEach((k) => (on ? c.H.add(k) : c.H.delete(k)))); }, V1], piece: ['Udělat díl z výběru', 'piece', 'B', () => { const F = selF(); if (!F.size) return toast('Vyber plošky, ze kterých má být díl.'); const r = E.makePiece(st.cage, F); seamEdit((c) => { c.S = r.S; }); const n = pc.id[[...F][0]]; sel = { mode: 'p', set: new Set([n]) }; paint(); panels(); }, V1], propose: ['Navrhnout švy', 'wand', '', doAuto, ok], horn: ['Rozdělit na pruhy', 'horn', '', doHorn, ok], straight: ['Srovnat klikaté švy', 'smooth', '', () => { const c = st.cage, V = sel.set.size ? selV() : null; commit({ ...c, P: E.straighten(c, toSource(), 8, V).P }); }, () => ok() && st.cage.S.size > 0], join: ['Dotáhnout nedokončené švy', 'sew', '', join, () => ok() && pc?.loose.size > 0], clear: ['Smazat všechny švy', 'del', '', () => seamEdit((c) => c.S.clear()), () => ok() && st.cage.S.size > 0], mergep: ['Spojit se sousedem', 'merge', '', () => { const n = [...sel.set][0], L = [...pc.list[n].nb]; if (!L.length) return toast('Díl nemá souseda.'); const K = M.edgeMap(st.cage), len = new Map(); for (const k of st.cage.S) { const [f, g] = K.get(k), a = pc.id[f], b = pc.id[g]; if (a !== b && (a === n || b === n)) { const o = a === n ? b : a; len.set(o, (len.get(o) || 0) + M.dist(st.cage.P, ...M.unkey(k))); } } const o = [...len].sort((a, b) => b[1] - a[1])[0][0], f0 = pieceFaces(n).values().next().value; seamEdit((c) => { for (const k of [...c.S]) { const [f, g] = K.get(k), s = new Set([pc.id[f], pc.id[g]]); if (s.has(n) && s.has(o)) c.S.delete(k); } }); sel = { mode: 'p', set: new Set([pc.id[f0]]) }; paint(); panels(); }, () => sel.mode === 'p' && V1()],
+  fit: ['Celý model', 'fit', '0', () => view.fit(), ok], focus: ['Přiblížit na výběr', 'zin', 'Z', () => view.focus([...selV()].map((v) => view.at(v))), V1], zin: ['Přiblížit', 'zin', '+', () => view.zoom(1.25), ok], zout: ['Oddálit', 'zout', '−', () => view.zoom(0.8), ok], front: ['Zepředu', 'mask', '', () => view.fit([0, 0.08, 1]), ok], side: ['Z boku', 'mask', '', () => view.fit([1, 0.08, 0.02]), ok], back: ['Zezadu', 'mask', '', () => view.fit([0, 0.08, -1]), ok], top: ['Shora', 'mask', '', () => view.fit([0, 1, 0.01]), ok], swap: ['Prohodit Masku a Placku', 'swap', 'X', () => setMain(main === 'maska' ? 'placka' : 'maska')], sewwin: ['Druhý pohled v okně', 'flat', '', () => { $('#sew').hidden = !$('#sew').hidden; shiftView(); bars(); }, null, () => !$('#sew').hidden], dark: ['Tmavý vzhled', 'moon', '', () => { const on = document.documentElement.classList.toggle('dark'); try { localStorage.setItem('maskaneboplacka.vzhled', on ? 'dark' : ''); } catch { /* nevadí */ } }, null, () => document.documentElement.classList.contains('dark')], panreset: ['Výchozí rozložení panelů', 'dock', '', resetPanels], keys: ['Klávesové zkratky', 'kbd', '?', () => $('#keys').showModal()], about: ['O aplikaci', 'info', '', () => $('#aboutd').showModal()], fithead: ['Nasadit na hlavu', 'head', '', () => { push(); fitHead(); refresh(); view.fit(); }, ok],
+};
+const E1 = (v) => [0, 1, 2].map((d) => st.cage.P[3 * v + d]), fixPlane = (c) => { if (st.sym) for (let v = 0; v < c.P.length / 3; v++) if (hold(v)) c.P[3 * v + st.sym.axis] = st.sym.at; else if (c.P[3 * v + st.sym.axis] < st.sym.at + 0.02) c.P[3 * v + st.sym.axis] = st.sym.at + 0.02; return { ...st.cage, P: c.P }; };
+function align(d) { const m = centre(selV())[d]; moved((p) => { p[d] = m; return p; }); }
+for (const [k, t, i, key] of [['mat', 'Podložka', 'grid', ''], ['wire', 'Síť', 'wire', ''], ['dots', 'Body', 'v', ''], ['tick', 'Značky', 'sew', ''], ['num', 'Čísla dílů', 'num', ''], ['tint', 'Barvy dílů', 'color', '']]) A['show:' + k] = [t, i, key, () => { show[k] = !show[k]; paint(); bars(); }, null, () => show[k]];
+A.xray = ['Vybírat i skrz model', 'eye', '', () => { opt.xray = !opt.xray; paint(); bars(); }, null, () => opt.xray];
+const run = (id) => { if (id.startsWith('tool:')) return setTool(id.slice(5)); if (id.startsWith('mode:')) return setMode(id.slice(5)); if (id.startsWith('win:')) return togglePanel(id.slice(4)); const a = A[id]; if (!a || (a[4] && !a[4]())) return; if (!st && a[4]) return; a[3](); bars(); };
 
-// --- roh a návrh ----------------------------------------------------------
-let picks = { base: null, tip: null };
-async function doHorn(fresh = true) {
-  await busy(() => {
-    if (fresh || live?.type !== 'horn') { const from = live?.type === 'horn' ? live.from : st.mesh, find = (p) => p && nearestV(from, p); push(); try { live = { type: 'horn', from, ax: hornAxis(from, { base: find(picks.base) ?? null, tip: find(picks.tip) ?? null }) }; } catch (e) { past.pop(); throw e; } if (live.ax.note) toast(live.ax.note); }
-    const r = hornStrips(live.ax, { strips: +$('#strips').value, turn: +$('#turn').value, cross: +$('#cross').value, caps: $('#caps').checked }, st.project); r.sel.fill(0); st.mesh = r; hi = -1; refresh();
-  });
-}
-const nearestV = (m, p) => { let b = 0, d = Infinity; for (let v = 0; v < m.P.length / 3; v++) { const e = (m.P[3 * v] - p[0]) ** 2 + (m.P[3 * v + 1] - p[1]) ** 2 + (m.P[3 * v + 2] - p[2]) ** 2; if (e < d) { d = e; b = v; } } return b; };
-const doAuto = () => busy(() => { let from; if (live?.type === 'auto') from = live.from; else { push(); from = M.cloneMesh(st.mesh); from.S.clear(); live = { type: 'auto', from }; } st.mesh = proposeSeams(M.cloneMesh(from), +$('#count').value, st.project); hi = -1; refresh(); });
+// --- nástroje -------------------------------------------------------------
+const TOOLS = { sel: ['Výběr a posun', 'sel', 'V'], rot: ['Otočit', 'rot', 'R'], scl: ['Měřítko', 'scl', 'S'], smooth: ['Uhladit štětcem', 'smooth', 'Q'], inflate: ['Vytáhnout štětcem', 'inflate', 'I'], add: ['Přidat bod', 'add', 'A'], knife: ['Nůž', 'knife', 'K'], seam: ['Šev', 'seam', 'N'], slice: ['Rovný řez', 'slice', 'C'], lasso: ['Laso', 'lasso', 'L'], meas: ['Měřit', 'meas', 'M'], orbit: ['Otáčet pohledem', 'orbit', 'O'] }, EXTRA = { base: ['Základna rohu', 'horn', ''], tip: ['Špička rohu', 'horn', ''] };
+const HINT = { sel: 'Klik vybere, tažení posune. Shift přidává, tažením mimo body vybereš oblast. Pravým tlačítkem otáčíš.', rot: 'Táhni za kruh kolem výběru.', scl: 'Táhni za táhlo os, prostředek mění všechny směry.', smooth: 'Táhni po modelu, body se srovnají podle sousedů.', inflate: 'Táhni po modelu, povrch vystoupí. S Alt se zatlačí.', add: 'Klikni na plošku nebo hranu, kde má bod být.', knife: 'Klikej body řezu po povrchu, Esc řez ukončí.', seam: 'Klik na hranu šev přidá nebo odebere, tažením ho nakreslíš. Shift+klik ho dotáhne od posledního místa.', slice: 'Táhni rovnou čáru přes model. Menší část se vybere, Del ji smaže.', lasso: 'Obkresli, co chceš vybrat. Shift přidává.', meas: 'Klikni na dva body, změřím vzdálenost.', orbit: 'Táhni a otáčej.', base: 'Klikni na okraj nebo dno, kde roh začíná.', tip: 'Klikni na špičku rohu.' };
+const HINTT = { sel: 'Ťuknutí vybere, tažení za bod posune, tažení mimo model otáčí.', orbit: 'Táhni a otáčej, dvěma prsty posouváš a přibližuješ.' };
+function setTool(t) { tool = t; chain = null; meas = []; view.hover(null); $('#brush').hidden = true; const L = t === 'orbit' ? 0 : -1; view.ctl.mouseButtons = { LEFT: L, MIDDLE: 2, RIGHT: 0 }; cv.dataset.cur = t === 'orbit' ? 'grab' : ['sel', 'rot', 'scl', 'seam'].includes(t) ? 'point' : 'cross'; bars(); optbar(); gizmo(); foot(); }
+function gizmo() { if (!st || !pc || !fine) return; const m = { sel: 'translate', rot: 'rotate', scl: 'scale' }[tool], V = m && main === 'maska' ? selV() : null; if (!V?.size || giz) { if (!giz) view.gizmo(null); return; } const s = [0, 0, 0]; for (const v of V) view.at(v).forEach((x, d) => { s[d] += x / V.size; }); view.gizmo(m, s); }
 
-// --- kreslení švů ---------------------------------------------------------
-let chain = [], graph = null, stroke = null, hoverQ = 0, snapSet = null;
-const prepGraph = () => { if (graph?.m !== st.mesh || graph.follow !== $('#follow').checked) { graph = { m: st.mesh, follow: $('#follow').checked, nb: M.pathGraph(st.mesh, $('#follow').checked ? 1 : 0), plain: M.pathGraph(st.mesh, 0) }; snapSet = new Set(M.seamGraph(st.mesh.S).keys()); for (const [k, L] of M.edgeMap(st.mesh)) if (L.length === 1) { const [a, b] = M.unkey(k); snapSet.add(a); snapSet.add(b); } } return graph; };
-function snapV(h, ex = -1) { // k okraji, švu nebo začátku
-  prepGraph(); const P = st.mesh.P, R = 6.5 / st.scale; let b = h.v, d = R; const near = (v) => Math.hypot(P[3 * v] - h.p[0], P[3 * v + 1] - h.p[1], P[3 * v + 2] - h.p[2]);
-  if (chain.length > 2 && near(chain[0]) < R * 1.3) return chain[0]; for (const v of snapSet) { if (v === ex) continue; const e = near(v); if (e < d) { d = e; b = v; } } return b;
-}
-// Když konec švu chybí k okraji nebo jinému švu jen kousek, dotáhne ho
-function reach(v, mm) { const g = prepGraph(); if (snapSet.has(v)) return v; const r = M.dijkstra(g.plain, [v], { to: snapSet, limit: mm / st.scale }); return r.end >= 0 ? r.end : v; }
-function addSeam(pts, nb, off = false) {
-  if (pts[0] !== pts[pts.length - 1]) pts = [reach(pts[0], 16), ...pts, reach(pts[pts.length - 1], off ? 45 : 16)];
-  const r = M.route(nb, pts); if (r.length < 2) return; const before = st.mesh;
-  edit((m) => { M.addPath(m, r); M.relaxSeams(m, 15, st.project, new Set(r)); }); if (st.mesh === before) return;
-}
-// Všechny volné konce dovede k nejbližšímu okraji nebo jinému švu
-function joinEnds() {
-  edit((m) => {
-    for (let i = 0; i < 60; i++) {
-      const bd = new Set(M.boundaryLoops(m).flatMap((l) => l.v)), g = M.seamGraph(m.S), end = [...g].find(([v, L]) => L.length === 1 && !bd.has(v)); if (!end) break;
-      const own = new Set(), v = end[0]; let p = -1, c = v; for (;;) { own.add(c); const n = g.get(c).filter((x) => x !== p); if (c !== v && (g.get(c).length !== 2 || bd.has(c))) break; p = c; c = n[0]; }
-      const to = new Set([...bd, ...g.keys()].filter((x) => !own.has(x))), nb = M.pathGraph(m), block = new Set(own); block.delete(v); nb.forEach((L, k) => { if (own.has(k)) nb[k] = L.filter(([u]) => !block.has(u)); });
-      const r = M.dijkstra(nb, [v], { to }); if (r.end < 0) { m.S.delete(M.key(v, g.get(v)[0])); continue; } const path = M.pathTo(r.prev, r.end); M.addPath(m, path); M.relaxSeams(m, 12, st.project, new Set([...path, ...own]));
-    }
-  });
-}
-function endChain(commit) { if (chain.length > 1 && commit && st) { const c = chain; chain = []; addSeam(c, prepGraph().nb); } else chain = []; view.path([]); if (st) { anchors(); hint(); } }
-function anchors() { if (!st || !view.m) return; const L = chain.map((v) => ({ v, color: COL.mark })); view.points(L); }
+// Základ pro posouvání: vybrané body naplno, okolí podle měkkého dosahu
+function grab() { const c = st.cage, V = selV(), W = new Map([...V].map((v) => [v, 1])), R = opt.soft / st.scale; if (R > 0) { const S = [...V]; for (const v of new Set(c.T)) if (!W.has(v)) { let d = Infinity; for (const u of S) d = Math.min(d, M.dist(c.P, u, v)); if (d < R) { const t = 1 - d / R; W.set(v, t * t * (3 - 2 * t)); } } } return { c, W, V, before: snap() }; }
+function apply(g, fn) { const P = g.c.P.slice(); for (const [v, w] of g.W) { const a = [P[3 * v], P[3 * v + 1], P[3 * v + 2]], b = fn(a, v), p = a.map((x, d) => x + w * (b[d] - x)); keepSide(p, v); P.set(p, 3 * v); } st.cage = { ...g.c, P }; place(fine, st.cage, ALPHA()); view.move(st.cage); view.lines(); view.draw(); }
+const drop = (g) => { if (st.cage === g.c) return; push(g.before); live = null; refresh(); };
+// Společné měřítko se řídí délkou tahu po obrazovce, poměr vzdáleností od středu je u středu příliš citlivý
+let giz = null; const ptr = [0, 0]; for (const t of ['pointerdown', 'pointermove']) window.addEventListener(t, (e) => { ptr[0] = e.clientX; ptr[1] = e.clientY; }, true);
+view.tc.addEventListener('mouseDown', () => { giz = { ...grab(), q: [...ptr], p: view.piv.position.clone(), o: view.g.worldToLocal(view.piv.position.clone()) }; }); view.tc.addEventListener('objectChange', () => { if (!giz) return; const p = view.piv; if (tool === 'scl') { if (view.tc.axis === 'XYZ') p.scale.setScalar(Math.exp((ptr[0] - giz.q[0] - ptr[1] + giz.q[1]) / 160)); p.scale.clampScalar(0.05, 12); } const d = p.position.clone().sub(giz.p).divideScalar(st.scale), o = giz.o, v = new THREE.Vector3(); apply(giz, (a) => v.set(...a).sub(o).multiply(p.scale).applyQuaternion(p.quaternion).add(o).add(d).toArray()); }); view.tc.addEventListener('mouseUp', () => { const g = giz; giz = null; if (g) { drop(g); paint(); props(); } });
 
 // --- ukazatel -------------------------------------------------------------
-let act = null; const touches = new Set();
-const local = (e) => { const b = stage.getBoundingClientRect(); return [e.clientX - b.left, e.clientY - b.top]; };
-stage.addEventListener('pointerdown', (e) => {
-  if (e.target !== view.r.domElement || !st) return; if (e.pointerType === 'touch') { touches.add(e.pointerId); if (touches.size > 1) { if (act) cancelAct(); return; } }
-  if (e.button !== 0) return; const h = view.hit(e.clientX, e.clientY), over = tool === 'lasso' || tool === 'slice';
-  act = { x: e.clientX, y: e.clientY, id: e.pointerId, h, alt: e.altKey, moved: false, draw: tool !== 'look' && (h || over) };
-  if (!act.draw) return; e.stopPropagation(); view.ctl.enabled = false; try { stage.setPointerCapture(e.pointerId); } catch { /* nevadí */ }
-  if (tool === 'brush') { push(); st.mesh = { ...M.cloneMesh(st.mesh), _nb: null }; live = null; dab(h, e.altKey); }
-  if (over) act.pts = [local(e)]; if (tool === 'draw') act.pts = [snapV(h)];
+const box3 = $('#three'); let act = null, space = false; const fingers = new Set(), rel = (e) => { const b = view.cv.getBoundingClientRect(); return [e.clientX - b.left, e.clientY - b.top]; };
+const pick = (e) => { const x = e.clientX, y = e.clientY, R = e.pointerType === 'touch' ? 24 : 0; if (sel.mode === 'v') return view.pickV(x, y, R || 14); if (sel.mode === 'e') return view.pickE(x, y, R || 11); const h = view.hit(x, y); return h && (sel.mode === 'f' ? { kind: 'f', id: h.f, tw: h.tw, p: h.q } : { kind: 'p', id: pc.id[h.f], tw: h.tw, p: h.q }); };
+box3.addEventListener('pointerdown', (e) => {
+  if (e.target !== view.cv || !st) return; if (document.activeElement !== document.body) document.activeElement?.blur(); if (e.pointerType === 'touch') { fingers.add(e.pointerId); if (fingers.size > 1) { cancel(); return; } }
+  if (main !== 'maska') { view.ctl.mouseButtons.LEFT = 0; act = { x: e.clientX, y: e.clientY, id: e.pointerId, mini: true }; return; } const orbit = tool === 'orbit' || space || (e.altKey && tool !== 'inflate'); view.ctl.mouseButtons.LEFT = orbit ? (space ? 2 : 0) : -1; if (e.button !== 0 || orbit) return; if (view.tc.enabled && view.tc.axis) return;
+  const h = view.hit(e.clientX, e.clientY), t = tool, touch = e.pointerType === 'touch', S = t === 'sel' || t === 'rot' || t === 'scl', k = S ? pick(e) : null; act = { x: e.clientX, y: e.clientY, id: e.pointerId, h, k, t, shift: e.shiftKey || e.ctrlKey || e.metaKey, alt: e.altKey, moved: false, pts: [rel(e)] };
+  if (touch && !h && !k && t !== 'lasso' && t !== 'slice') { act.pass = true; return; } if (touch && S && !k) { act.pass = true; return; }
+  e.stopPropagation(); view.ctl.enabled = false; try { view.cv.setPointerCapture(e.pointerId); } catch { /* nevadí */ }
+  if (S && k) { act.was = sel.set.has(k.id); if (!act.was) { if (act.shift && sel.mode !== 'p') sel.set.add(k.id); else sel.set = new Set([k.id]); if (sel.mode === 'p') hi = k.id; paint(); panels(); } }
+  if ((t === 'smooth' || t === 'inflate') && h) { act.before = snap(); dab(h); } if (t === 'seam') { act.q = view.pickE(e.clientX, e.clientY, touch ? 24 : 13); const v = view.pickV(e.clientX, e.clientY, 34); act.path = v ? [v.id] : []; }
 }, true);
-function cancelAct() { if (tool === 'brush' && act.draw) undo(), future.pop(); act = null; ink([]); view.path([]); view.ctl.enabled = true; }
-stage.addEventListener('pointermove', (e) => {
-  if (!st) return; if (!act) { if (e.pointerType === 'mouse' && !e.buttons) hover(e); return; } if (e.pointerId !== act.id) return; if (Math.hypot(e.clientX - act.x, e.clientY - act.y) > 5) act.moved = true; if (!act.draw) return;
-  if (tool === 'brush') { const h = view.hit(e.clientX, e.clientY); if (h) dab(h, act.alt); }
-  if (tool === 'lasso') { act.pts.push(local(e)); ink(act.pts); } if (tool === 'slice') { act.pts[1] = local(e); ink(act.pts, true); }
-  if (tool === 'draw' && act.moved) { const h = view.hit(e.clientX, e.clientY); if (h && h.v !== act.pts[act.pts.length - 1]) { const P = st.mesh.P, l = act.pts[act.pts.length - 1]; if (M.dist(P, h.v, l) * st.scale > 7) { act.pts.push(h.v); act.path = M.route(prepGraph().plain, act.pts); view.path(act.path); } } }
+function cancel() { if (act?.before && act.g) { st = { ...act.before.st }; refresh(); } if (act && !act.pass) view.ctl.enabled = true; act = null; ink(null); }
+const inner = (K) => { const L = M.edgeMap(st.cage); return K.filter((k) => L.get(k)?.length === 2); }, strokeKeys = (p) => { const r = M.route(M.pathGraph(st.cage, 0.3), p); return inner(r.slice(1).map((v, i) => M.key(v, r[i]))); };
+box3.addEventListener('pointermove', (e) => {
+  if (!st) return; brushAt(e); if (!act) { if (e.pointerType === 'mouse' && !e.buttons && main === 'maska') hover(e); return; } if (e.pointerId !== act.id) return; if (Math.hypot(e.clientX - act.x, e.clientY - act.y) > 4) act.moved = true; if (act.pass || act.mini || !act.moved) return; const t = act.t;
+  if (t === 'sel' && act.k) { if (!act.g) { act.g = grab(); act.w = view.world(act.k.p || view.at(act.k.id), act.k.tw).clone(); view.gizmo(null); if (opt.normal) { const n = new THREE.Vector3(); for (const v of act.g.V) n.add(new THREE.Vector3().fromArray(view.vn, 3 * v)); if (act.k.tw) n.setComponent(st.sym.axis, -n.getComponent(st.sym.axis)); act.n = n.normalize(); } view.hover(null); } let d; if (act.n) { const s = view.along(act.w, act.n, e.clientX, e.clientY) - view.along(act.w, act.n, act.x, act.y); d = act.n.clone().multiplyScalar(s).toArray(); } else { const a = view.slide(act.w, act.x, act.y), b = view.slide(act.w, e.clientX, e.clientY); d = b.map((x, i) => x - a[i]); } if (act.k.tw) d[st.sym.axis] *= -1; apply(act.g, (a) => a.map((x, i) => x + d[i])); return; }
+  if (!act.k && (t === 'sel' || t === 'rot' || t === 'scl')) { ink('box', [act.pts[0], rel(e)]); return; } if (t === 'lasso') { act.pts.push(rel(e)); ink('lasso', act.pts); } if (t === 'slice') ink('line', [act.pts[0], rel(e)]);
+  if ((t === 'smooth' || t === 'inflate') && act.before) { const h = view.hit(e.clientX, e.clientY); if (h) dab(h); } if (t === 'seam') { const v = view.pickV(e.clientX, e.clientY, 22); if (v && v.id !== act.path.at(-1)) { act.path.push(v.id); view.hover({ kind: 'path', id: act.path.join(), keys: strokeKeys(act.path), ends: [act.path[0], v.id] }); } }
 });
 const up = (e) => {
-  touches.delete(e.pointerId); if (!act || e.pointerId !== act.id) return; const a = act; act = null; view.ctl.enabled = true; if (!st) return;
-  if (!a.draw) { if (!a.moved && a.h && tool === 'look' && (step === 'seams' || step === 'flat')) { const p = info.id[a.h.f]; hi = hi === p ? -1 : p; refresh(); } return; }
-  if (e.type === 'pointercancel') { ink([]); return; }
-  if (tool === 'brush') ui(); if (tool === 'lasso') { ink([]); if (a.pts.length > 4) lasso(a.pts, a.alt); } if (tool === 'slice') { ink([]); if (a.moved && a.pts[1]) slice(a.pts); }
-  if (tool === 'lump') { const { id } = M.components(st.mesh), c = id[a.h.f]; edit((m) => { for (let f = 0; f < id.length; f++) if (id[f] === c) m.sel[f] = a.alt ? 0 : 1; }); }
-  if (tool === 'draw') {
-    if (a.moved && a.pts.length > 1) { const h = view.hit(e.clientX, e.clientY); if (h) { const z = snapV(h, a.pts[0]), P = st.mesh.P; if (z !== a.pts[a.pts.length - 1]) a.pts.push(M.dist(P, z, a.pts[0]) * st.scale < 9 && a.pts.length > 6 ? a.pts[0] : z); } chain = []; view.path([]); addSeam(a.pts, prepGraph().plain, !h); } else {
-      const v = a.pts[0], last = chain[chain.length - 1]; if (v === last) return; chain.push(v); if (chain.length > 2 && v === chain[0]) return endChain(true); anchors(); hint(); // konec na okraji nebo švu šev uzavře
-      if (chain.length > 1 && snapSet.has(v)) endChain(true); else preview(v);
-    }
-  }
-  if (tool === 'erase') { const k = nearSeam(a.h); if (k === null) return toast('Tady žádný šev není.'); edit((m) => { for (const x of M.seamChain(m, k)) m.S.delete(x); }); }
-  if (tool === 'base' || tool === 'tip') { picks[tool] = a.h.p; const was = tool; doHorn(true).then(() => { if (live) setTool('look'); else picks[was] = null; }); }
+  fingers.delete(e.pointerId); if (!act || e.pointerId !== act.id) return; const a = act, t = a.t; act = null; if (!st) return; if (a.mini) { if (Math.hypot(e.clientX - a.x, e.clientY - a.y) < 5) { const h = view.hit(e.clientX, e.clientY); pickPiece(h ? pc.id[h.f] : hi); } return; } view.ctl.enabled = true; ink(null); if (e.type === 'pointercancel') return;
+  if (a.pass) { if (!a.moved && Math.hypot(e.clientX - a.x, e.clientY - a.y) < 8 && !a.h && sel.set.size) setSel(new Set()); else if (!a.moved && a.h && ['sel', 'rot', 'scl'].includes(t)) { /* klepnutí vedle bodu */ } return; }
+  if (['sel', 'rot', 'scl'].includes(t)) { if (a.g) { drop(a.g); paint(); panels(); } else if (a.k) { if (a.was && !a.moved) { if (a.shift) sel.set.delete(a.k.id); else sel.set = new Set([a.k.id]); paint(); panels(); } } else if (a.moved) area(boxPoly(a.pts[0], rel(e)), a.shift); else if (!a.shift && (sel.set.size || hi >= 0)) { hi = -1; setSel(new Set()); } return; }
+  if (t === 'lasso' && a.pts.length > 4) area(a.pts, a.shift); if (t === 'slice' && a.moved) doSlice(a.pts[0], rel(e)); if ((t === 'smooth' || t === 'inflate') && a.before && st.cage !== a.before.st.cage) { push(a.before); live = null; refresh(); }
+  if (t === 'seam') { view.hover(null); if (a.moved && a.path.length > 1) { const K = strokeKeys(a.path); if (K.length) seamEdit((c) => K.forEach((k) => c.S.add(k))); chain = [a.path.at(-1)]; } else if (!a.moved && a.q) { if (a.shift || opt.link) link(a.q); else if (!inner([a.q.id]).length) toast('Na okraji šev být nemůže.'); else { const k = a.q.id, on2 = !st.cage.S.has(k); seamEdit((c) => (on2 ? c.S.add(k) : c.S.delete(k))); chain = M.unkey(k); } } }
+  if (t === 'add' && a.h) { const c = st.cage, n0 = c.P.length / 3, r = E.pointOn(c, a.h.f, a.h.p); if (r.v >= n0) r.m.P.set(seatMid(a.h.q, r.m, r.v), 3 * r.v); if (r.m === c) setSelV(r.v); else commit(r.m, { mode: 'v', set: new Set([r.v]) }); }
+  if (t === 'knife' && a.h) cut(a.h); if (t === 'meas' && a.h) measure(view.pickV(e.clientX, e.clientY)?.id ?? null, a.h);
+  if ((t === 'base' || t === 'tip') && a.h) { picks[t] = a.h.q; if (st.sym && a.h.tw) picks[t][st.sym.axis] = 2 * st.sym.at - picks[t][st.sym.axis]; mode = 'horn'; setTool('sel'); live = live?.type === 'horn' ? live : null; doHorn(); }
 };
-stage.addEventListener('pointerup', up); stage.addEventListener('pointercancel', up); stage.addEventListener('contextmenu', (e) => e.preventDefault());
-stage.addEventListener('dblclick', () => { if (tool === 'draw') endChain(true); });
-const preview = (v) => { const g = prepGraph(); if (chain.length) view.path(M.route(g.nb, v === undefined ? chain : [...chain, v])); };
-function hover(e) {
-  if (tool !== 'draw' && tool !== 'erase') return; const x = e.clientX, y = e.clientY; if (hoverQ) return; hoverQ = requestAnimationFrame(() => { hoverQ = 0; if (!st) return; const h = view.hit(x, y); if (tool === 'draw') { if (chain.length) preview(h ? snapV(h, chain[chain.length - 1]) : undefined); } else if (tool === 'erase') { const k = h && nearSeam(h); view.edges(k ? M.seamChain(st.mesh, k) : []); } });
-}
-function nearSeam(h) { const P = st.mesh.P; let b = null, d = 8 / st.scale; for (const k of st.mesh.S) { const [a, c] = M.unkey(k), e = Math.hypot(...[0, 1, 2].map((i) => (P[3 * a + i] + P[3 * c + i]) / 2 - h.p[i])); if (e < d) { d = e; b = k; } } return b; }
-function ink(p, line = false) { $('#lassoP').setAttribute('points', line ? '' : p.map((q) => q.join()).join(' ')); const l = $('#sliceL'), on = line && p[1]; l.style.display = on ? '' : 'none'; if (on) { const [[a, b], [c, d]] = p; l.setAttribute('x1', a); l.setAttribute('y1', b); l.setAttribute('x2', c); l.setAttribute('y2', d); } }
-let FD = null; const faces = () => { if (FD?.m !== view.built) { FD = { m: view.built, ...M.faceData(st.mesh) }; const E = M.edgeMap(st.mesh); FD.nb = Array.from({ length: FD.A.length }, () => []); for (const L of E.values()) for (const f of L) for (const g of L) if (f !== g) FD.nb[f].push(g); } return FD; };
-function dab(h, off) {
-  const R = +$('#brush').value / st.scale / 1, { C, nb } = view.built === st.mesh ? faces() : (view.built = st.mesh, FD = null, faces()), q = [h.f], seen = new Set(q), m = st.mesh;
-  while (q.length) { const f = q.pop(); m.sel[f] = off ? 0 : 1; for (const g of nb[f]) if (!seen.has(g) && Math.hypot(C[3 * g] - h.p[0], C[3 * g + 1] - h.p[1], C[3 * g + 2] - h.p[2]) < R) { seen.add(g); q.push(g); } }
-  view.m = m; view.paint();
-}
-function lasso(p, off) {
-  const inside = (x, y) => { let c = false; for (let i = 0, j = p.length - 1; i < p.length; j = i++) if ((p[i][1] > y) !== (p[j][1] > y) && x < (p[j][0] - p[i][0]) * (y - p[i][1]) / (p[j][1] - p[i][1]) + p[i][0]) c = !c; return c; };
-  const { C } = M.faceData(st.mesh), vis = $('#onlyVis').checked; edit((m) => { for (let f = 0; f < m.sel.length; f++) { const c = [C[3 * f], C[3 * f + 1], C[3 * f + 2]], [x, y, z] = view.toScreen(c); if (z < 1 && inside(x, y) && (!vis || view.visible(c))) m.sel[f] = off ? 0 : 1; } });
-}
-function slice([a, b]) {
-  const r = stage.getBoundingClientRect(), g = (q) => [q[0] + r.left, q[1] + r.top], [x, y, z, d] = view.planeThrough(g(a), g(b)), m = st.mesh, f = new Float64Array(m.P.length / 3); for (let v = 0; v < f.length; v++) f[v] = x * m.P[3 * v] + y * m.P[3 * v + 1] + z * m.P[3 * v + 2] + d;
-  if (f.every((q) => q >= 0) || f.every((q) => q <= 0)) return toast('Řez model minul.'); edit((q) => { const c = M.cutByField(q, f, { mark: false }), { A } = M.faceData(c), s = [0, 0], side = new Uint8Array(A.length); for (let t = 0; t < A.length; t++) { side[t] = c.f[c.T[3 * t]] + c.f[c.T[3 * t + 1]] + c.f[c.T[3 * t + 2]] > 0 ? 1 : 0; s[side[t]] += A[t]; } const w = s[1] < s[0] ? 1 : 0; return { P: c.P, T: c.T, S: c.S, sel: side.map((q2) => (q2 === w ? 1 : 0)) }; });
-}
+box3.addEventListener('pointerup', up); box3.addEventListener('pointercancel', up); box3.addEventListener('contextmenu', (e) => e.preventDefault()); box3.addEventListener('pointerleave', () => { view.hover(null); $('#brush').hidden = true; });
+box3.addEventListener('dblclick', (e) => { if (!st || main !== 'maska') return; if (tool === 'sel' && sel.mode === 'e') { const q = view.pickE(e.clientX, e.clientY); if (q) setSel(loopOf(q.id)); } else if (tool === 'sel' && sel.mode === 'f') { const h = view.hit(e.clientX, e.clientY); if (h) setSel(pieceFaces(pc.id[h.f])); } });
+const seatMid = (q, m, v) => (onPlane(m, v, st.sym) ? q.map((x, d) => (d === st.sym.axis ? st.sym.at : x)) : q), setSelV = (v) => { sel = { mode: 'v', set: new Set([v]) }; paint(); panels(); };
+let hq = 0; function hover(e) { if (hq || view.tc.axis) return; const { clientX, clientY, pointerType } = e; hq = requestAnimationFrame(() => { hq = 0; if (!st || act) return; const q = { clientX, clientY, pointerType }; if (['sel', 'rot', 'scl'].includes(tool)) { const k = pick(q); view.hover(k && k.kind !== 'p' ? k : null); } else if (tool === 'seam') { const k = view.pickE(clientX, clientY, 13); view.hover(k && (opt.link || e.shiftKey) && chain ? { kind: 'path', id: k.id, keys: pathKeys(k), ends: [] } : k); } else if (tool === 'add' || tool === 'knife' || tool === 'meas') view.hover(view.pickV(clientX, clientY, 11) || (tool !== 'meas' && view.pickE(clientX, clientY, 7)) || null); else view.hover(null); }); }
+// Štětce
+const weightAt = (h) => { const R = opt.brush / 2 / st.scale, W = new Map(); for (const v of new Set(st.cage.T)) { const p = view.at(v), d = Math.hypot(p[0] - h.q[0], p[1] - h.q[1], p[2] - h.q[2]); if (d < R) W.set(v, (1 - (d / R) ** 2) ** 2); } return W; };
+function dab(h) { const c = st.cage, W = weightAt(h), V = new Set(W.keys()); if (!V.size) return; let P; if (act.t === 'smooth') P = E.smoothVerts(c, V, (v) => W.get(v) * opt.power / 100 * 0.6).P; else { P = c.P.slice(); const N = E.vertexNormals(c), s = (act.alt ? -1 : 1) * opt.power / 100 * 1.6 / st.scale; for (const [v, w] of W) for (let d = 0; d < 3; d++) P[3 * v + d] += s * w * N[3 * v + d]; } for (const v of V) { const p = [P[3 * v], P[3 * v + 1], P[3 * v + 2]]; keepSide(p, v); P.set(p, 3 * v); } st.cage = { ...c, P }; place(fine, st.cage, ALPHA()); view.move(st.cage, true); view.lines(); view.draw(); }
+function brushAt(e) { const b = $('#brush'), on = (tool === 'smooth' || tool === 'inflate') && main === 'maska' && e.pointerType !== 'touch', h = on && view.hit(e.clientX, e.clientY); b.hidden = !h; if (!h) return; const c = cv.getBoundingClientRect(), px = opt.brush / h.d / (2 * Math.tan(view.cam.fov * Math.PI / 360)) * view.cv.clientHeight; b.style.cssText = `left:${e.clientX - c.left}px;top:${e.clientY - c.top}px;width:${px}px;height:${px}px`; }
+// Šev nejkratší cestou
+const pathKeys = (q) => { const nb = M.pathGraph(st.cage, 1), T = new Set(M.unkey(q.id)), r = M.dijkstra(nb, chain, { to: T }); if (r.end < 0) return [q.id]; const p = M.pathTo(r.prev, r.end), K = p.slice(1).map((v, i) => M.key(v, p[i])); K.push(q.id); return K; };
+function link(q) { if (!chain) { chain = M.unkey(q.id); if (M.edgeMap(st.cage).get(q.id).length === 2) seamEdit((c) => c.S.add(q.id)); return; } const K = pathKeys(q), L = M.edgeMap(st.cage); seamEdit((c) => K.forEach((k) => L.get(k).length === 2 && c.S.add(k))); chain = M.unkey(q.id); }
+function cut(h) { const c = st.cage, n0 = c.P.length / 3, r = E.pointOn(c, h.f, h.p); let m = r.m; if (chain === null) { const v = r.v; if (m !== c) { m.P.set(seatMid(h.q, m, v), 3 * v); commit(m, { mode: 'v', set: new Set([v]) }); } else setSelV(v); chain = v; return; } if (r.v === chain) return; const k = E.knife(m, chain, r.v, view.look(h.q)); if (!k) { chain = null; return toast('Mezi těmito body řez po povrchu nevede. Zkus je dát blíž k sobě.', true); } m = k.m; if (r.v >= n0) m.P.set(seatMid(h.q, m, r.v), 3 * r.v); const n1 = r.m.P.length / 3; if (m.P.length / 3 > n1) m = lift(r.m, m, n1, ALPHA()); if (opt.knifeSeam) M.addPath(m, k.path); const B = M.edgeMap(m); for (const x of [...m.S]) if (B.get(x)?.length !== 2) m.S.delete(x); commit(m, { mode: 'v', set: new Set([r.v]) }); chain = r.v; }
+function doSlice(a, b) { const r = view.cv.getBoundingClientRect(), g = (q) => [q[0] + r.left, q[1] + r.top], pl = view.planeThrough(g(a), g(b)), s = E.slice(st.cage, pl); if (!s) return toast('Řez model minul.'); const A2 = M.faceData(s.m).A; let x = 0, y = 0; A2.forEach((q, f) => { if (s.side.has(f)) x += q; else y += q; }); const F = x < y ? s.side : new Set(A2.map((_, f) => f).filter((f) => !s.side.has(f))); const q = E.slice({ ...M.makeMesh(st.src.P, st.src.T) }, pl), n0 = st.cage.P.length / 3, m = lift(st.cage, s.m, n0, ALPHA()); push(); if (q && !st.sym) st.src = { P: q.m.P, T: q.m.T }; st.cage = m; live = null; sel = { mode: 'f', set: F }; refresh(); }
+const boxPoly = ([a, b], [c, d]) => [[a, b], [c, b], [c, d], [a, d]];
+function area(p, add) { const b = view.cv.getBoundingClientRect(), inside = (x, y) => { x -= b.left; y -= b.top; let c = false; for (let i = 0, j = p.length - 1; i < p.length; j = i++) if ((p[i][1] > y) !== (p[j][1] > y) && x < (p[j][0] - p[i][0]) * (y - p[i][1]) / (p[j][1] - p[i][1]) + p[i][0]) c = !c; return c; }, see = (q) => view.sides().some((tw) => { const [x, y, z] = view.scr(q, tw); return z < 1 && inside(x, y) && (opt.xray || view.visible(q, tw, 4)); }), c = st.cage, S = new Set(add ? sel.set : []), mid = (...V) => [0, 1, 2].map((d) => V.reduce((s, v) => s + view.at(v)[d] / V.length, 0)); if (sel.mode === 'p') sel = { mode: 'f', set: new Set() }; if (sel.mode === 'v') { for (const v of new Set(c.T)) if (see(view.at(v))) S.add(v); } else if (sel.mode === 'e') { for (const k of M.edgeMap(c).keys()) if (see(mid(...M.unkey(k)))) S.add(k); } else for (let f = 0; f < c.T.length / 3; f++) if (see(mid(c.T[3 * f], c.T[3 * f + 1], c.T[3 * f + 2]))) S.add(f); setSel(S); }
+function measure(v, h) { const p = v === null ? h.q : view.at(v), w = view.world(p, h.tw && v === null); meas.push(w.clone()); if (meas.length > 2) meas = [w.clone()]; view.axis(meas.map((q) => view.g.worldToLocal(q.clone()).toArray())); if (meas.length === 2) toast(`Vzdálenost ${cz(meas[0].distanceTo(meas[1]))} mm vzdušnou čarou.`); foot(); }
+function ink(k, p) { $('#lassoP').setAttribute('points', k === 'lasso' ? p.map((q) => q.join()).join(' ') : ''); const l = $('#sliceL'), r = $('#boxR'); l.style.display = k === 'line' ? '' : 'none'; r.style.display = k === 'box' ? '' : 'none'; if (k === 'line') { l.setAttribute('x1', p[0][0]); l.setAttribute('y1', p[0][1]); l.setAttribute('x2', p[1][0]); l.setAttribute('y2', p[1][1]); } if (k === 'box') { r.setAttribute('x', Math.min(p[0][0], p[1][0])); r.setAttribute('y', Math.min(p[0][1], p[1][1])); r.setAttribute('width', Math.abs(p[0][0] - p[1][0])); r.setAttribute('height', Math.abs(p[0][1] - p[1][1])); } }
 
-// --- ovládání -------------------------------------------------------------
-const on = (id, ev, fn) => $(id).addEventListener(ev, fn);
-$$('[data-go]').forEach((b) => b.addEventListener('click', () => go(b.dataset.go)));
-$$('[data-tool]').forEach((b) => b.addEventListener('click', () => setTool(b.dataset.tool)));
-$$('[data-view]').forEach((b) => b.addEventListener('click', () => view.fit(b.dataset.view.split(',').map(Number))));
-$$('[data-sample]').forEach((b) => b.addEventListener('click', () => busy(() => { picks = { base: null, tip: null }; if (b.dataset.sample === 'ball') { const s = sampleBall(), q = normalize(s.P, s.T); $('#strips').value = 8; $('#turn').value = 0; return load(q, 'koule', { kind: 'prop', scale: Math.sqrt(3) / 3 /* průměr 10 cm */ }); } if (b.dataset.sample === 'horn') { const s = sampleHorn(); return load(normalize(s.P, s.T), 'roh', { kind: 'prop' }); } const s = sampleMask(), n = normalize(s.P, s.T), c = M.bbox(s.P), k = n.unit; return load(n, 'maska', { cuts: maskCuts.map((f) => (x, y, z) => f(x * k + c.mid[0], y * k + c.mid[1], z * k + c.mid[2])) }); })));
-on('#pick', 'click', () => $('#file').click()); on('#open', 'click', () => $('#file').click()); on('#file', 'change', (e) => { const f = e.target.files[0]; e.target.value = ''; if (f) { picks = { base: null, tip: null }; open(f); } });
-on('#save', 'click', save); on('#undo', 'click', undo); on('#redo', 'click', redo); on('#about', 'click', () => $('#dlg').showModal());
-on('#detail', 'change', rebuild); on('#smooth', 'change', rebuild); on('#smooth', 'input', outs); on('#brush', 'input', outs);
-$$('[data-rot]').forEach((b) => b.addEventListener('click', () => { const a = +b.dataset.rot, i = (a + 1) % 3, j = (a + 2) % 3; if (st.sym) return toast('Nejdřív vrať celý model v kroku Část.', true); const turn = (P) => { const Q = P.slice(); for (let v = 0; v < P.length; v += 3) { Q[v + i] = -P[v + j]; Q[v + j] = P[v + i]; } return Q; }; edit((m) => { m.P = turn(m.P); }); raw = { ...raw, P: turn(raw.P) }; st.project = projector(st.mesh); if (st.kind !== 'prop') fitHead(); refresh(); view.fit(); }));
-$$('#kind button').forEach((b) => b.addEventListener('click', () => { push(); st.kind = b.dataset.v; if (st.kind === 'prop') st.headOn = false; else { st.headOn = true; placeHead(); } refresh(); view.fit(); }));
-$$('#foam button').forEach((b) => b.addEventListener('click', () => { push(); st.foam = +b.dataset.v; refresh(); }));
-$$('#mode button').forEach((b) => b.addEventListener('click', () => { mode = b.dataset.v; setTool('look'); refresh(); }));
-const field = (id, lo, hi2, fn) => on(id, 'change', (e) => { const v = num(e.target.value); e.target.blur(); if (!(v >= lo && v <= hi2)) { toast(`Zadej číslo od ${cz(lo)} do ${cz(hi2)}.`, true); return ui(); } push(); fn(v); refresh(); });
-field('#circ', 40, 75, (v) => { st.circ = v; placeHead(); }); field('#gap', 0, 60, (v) => { st.gap = v; }); ['#dx', '#dy', '#dz'].forEach((k, i) => field(k, 1, 300, (v) => { const was = size()[i], r = v * 10 / was; st.scale *= r; for (const d of 'xyz') st.head[d] *= r; view.show(st.mesh, { ...view.o, scale: st.scale }); view.fit(); }));
-on('#fitHead', 'click', () => { push(); fitHead(); refresh(); view.fit(); }); on('#headOn', 'change', (e) => { st.headOn = e.target.checked; refresh(); }); on('#headY', 'input', (e) => { st.head.y = +e.target.value; refresh(false); }); on('#headZ', 'input', (e) => { st.head.z = +e.target.value; refresh(false); });
-on('#invert', 'click', () => edit((m) => { m.sel = m.sel.map((x) => 1 - x); })); on('#unsel', 'click', () => edit((m) => { m.sel.fill(0); })); on('#keep', 'click', () => keepSel(true)); on('#drop', 'click', () => keepSel(false)); on('#inner', 'click', markInner); on('#half', 'click', half);
-on('#count', 'input', outs); on('#count', 'change', () => { if (live?.type === 'auto') doAuto(); }); on('#propose', 'click', doAuto); on('#hornGo', 'click', () => doHorn(true)); for (const i of ['#strips', '#turn', '#cross']) { on(i, 'input', outs); on(i, 'change', () => { outs(); if (live?.type === 'horn') doHorn(false); }); }
-on('#caps', 'change', () => { if (live?.type === 'horn') doHorn(false); });
-on('#pdf', 'click', makePdf); on('#svg', 'click', makeSvg); on('#bend', 'change', (e) => { push(); st.bend = e.target.checked; refresh(); }); for (const i of ['paper', 'bevel']) $$(`#${i} button`).forEach((b) => b.addEventListener('click', () => { push(); st[i] = b.dataset.v; refresh(); }));
-on('#clear', 'click', () => { if (st.mesh.S.size) edit((m) => { m.S.clear(); }); }); on('#tint', 'change', () => refresh(false)); on('#follow', 'change', () => preview());
+// --- lišty ----------------------------------------------------------------
+const btn = (id, cls = 'tb', txt = false) => { const a = A[id] || (id.startsWith('tool:') && { ...TOOLS, ...EXTRA }[id.slice(5)]); return `<button class="${cls}" data-act="${id}" title="${a[0]}${a[2] ? ` (${a[2]})` : ''}" aria-label="${a[0]}">${icon(a[1])}${txt ? `<span>${txt === true ? a[0] : txt}</span>` : ''}</button>`; };
+const MENU = { Projekt: ['welcome', 'open', 'save', 0, 'pdf', 'svg', 'obj', 0, 'sample:mask', 'sample:horn', 'sample:ball'], Úpravy: ['undo', 'redo', 0, 'del', 'merge', 0, 'all', 'none', 'inv', 'grow', 'linked', 'loop', 'keep'], Model: ['sym', 0, 'addface', 'hole', 'subdiv', 'splite', 'flip', 'collapse', 'extr', 0, 'relax', 'tosrc', 'tomid', 'align:0', 'align:1', 'align:2', 0, 'inner', 'floor', 'turn:0', 'turn:1', 'turn:2'], Švy: ['seam', 'piece', 'mergep', 'hard', 0, 'propose', 'horn', 'straight', 'join', 'clear'], Pohled: ['fit', 'focus', 'zin', 'zout', 0, 'front', 'side', 'back', 'top', 0, 'show:mat', 'show:wire', 'show:dots', 'show:tick', 'show:num', 'show:tint', 'xray', 0, 'swap', 'sewwin', 'dark'], Panely: null, Nápověda: ['keys', 'about'] };
+$('#menus').innerHTML = Object.keys(MENU).map((m) => `<button data-menu="${m}" aria-expanded="false">${m}</button>`).join('');
+let pop = null; const closeMenu = () => { pop?.remove(); pop = null; $$('[data-menu]').forEach((b) => b.setAttribute('aria-expanded', 'false')); };
+function openMenu(b) { closeMenu(); b.setAttribute('aria-expanded', 'true'); const L = MENU[b.dataset.menu] || [...PANELS().map(([id, t, i]) => ['win:' + id, t, i, panelOn(id)]), 0, 'sewwin', 'panreset']; pop = document.createElement('div'); pop.className = 'menupop'; pop.innerHTML = L.map((x) => { if (!x) return '<hr>'; if (Array.isArray(x)) return `<button data-act="${x[0]}" role="menuitemcheckbox" aria-checked="${x[3]}"><span class="ck">${x[3] ? '✓' : ''}</span><span>${x[1]}</span></button>`; const a = A[x], c = a[5]?.(); return `<button data-act="${x}"${a[4] && !a[4]() ? ' disabled' : ''}>${c ? '<span class="ck">✓</span>' : icon(a[1])}<span>${a[0]}</span><kbd>${a[2]}</kbd></button>`; }).join(''); document.body.append(pop); const r = b.getBoundingClientRect(); pop.style.left = Math.max(6, Math.min(innerWidth - pop.offsetWidth - 6, r.left)) + 'px'; pop.style.top = r.bottom + 4 + 'px'; }
+$('#menus').addEventListener('click', (e) => { const b = e.target.closest('[data-menu]'); if (b) { e.stopPropagation(); if (b.getAttribute('aria-expanded') === 'true') closeMenu(); else openMenu(b); } }); $('#menus').addEventListener('pointerover', (e) => { const b = e.target.closest('[data-menu]'); if (pop && b && b.getAttribute('aria-expanded') !== 'true') openMenu(b); });
+$('#hundo').innerHTML = btn('undo', 'tb', 'Zpět') + btn('redo', 'tb', 'Znovu'); $('#hzoom').innerHTML = btn('zout') + btn('zin') + btn('fit'); $('#toggles').innerHTML = ['show:wire', 'show:tick', 'show:num', 'show:tint', 'sym'].map((i) => btn(i, 'tg', i === 'sym' ? 'Souměrně' : i === 'show:num' ? 'Čísla' : i === 'show:tint' ? 'Barvy' : true)).join(''); $('#hprint').innerHTML = icon('cut') + 'Tisk 1:1'; $('#dockbtn').innerHTML = icon('props');
+$('#rail').innerHTML = [['sel', 'rot', 'scl'], ['smooth', 'inflate'], ['add', 'knife', 'seam'], ['slice', 'lasso'], ['meas', 'orbit']].map((g) => g.map((t) => btn('tool:' + t)).join('')).join('<hr>') + '<small>Panely</small>' + $$('.win').map((w) => `<button class="tb wt" data-act="win:${w.dataset.win}" title="${w.dataset.title}" aria-label="${w.dataset.title}">${icon(w.dataset.ic)}</button>`).join('');
+$('#views').innerHTML = ['front', 'side', 'back', 'top'].map((i) => `<button data-act="${i}">${A[i][0]}</button>`).join(''); $$('[data-ic]').forEach((e) => { if (e.matches('span')) e.innerHTML = icon(e.dataset.ic); }); $$('[data-close]').forEach((b) => { b.innerHTML = icon('x'); b.onclick = () => b.closest('dialog').close(); }); for (const [k, i] of [['swap', 'swap'], ['big', 'pop'], ['min', 'min'], ['x', 'x']]) $(`[data-sew=${k}]`).innerHTML = icon(i);
+$('#keysb').innerHTML = '<div class="keys">' + [...Object.values(TOOLS), ['Body, hrany, plošky, díly', '', '1 2 3 4'], ...Object.values(A).filter((a) => a[2]), ['Posun výběru o 1 mm (se Shift o 10)', '', 'Šipky'], ['Posun pohledu', '', 'mezerník'], ['Otáčení pohledu', '', 'pravé tlačítko, Alt']].map((a) => `<div><span>${a[0]}</span><kbd>${a[2]}</kbd></div>`).join('') + '</div>';
+
+function bars() {
+  for (const b of $$('[data-act]')) { const id = b.dataset.act, a = A[id]; if (a) { if (a[4] && !b.closest('.tiles')) b.disabled = !(a[4]() && (st || !a[4])); if (a[5]) b.setAttribute('aria-pressed', !!a[5]()); } else if (id.startsWith('tool:')) b.setAttribute('aria-pressed', id.slice(5) === tool); else if (id.startsWith('mode:')) b.setAttribute('aria-pressed', id.slice(5) === sel.mode); else if (id.startsWith('win:') && b.classList.contains('wt')) b.setAttribute('aria-pressed', panelOn(id.slice(4))); }
+  $$('#mainview button').forEach((b) => b.setAttribute('aria-pressed', b.dataset.v === main));
+}
+function optbar() {
+  const t = TOOLS[tool] || EXTRA[tool], R = (k, l, a, b, u) => `<label class="olab">${l}<input type="range" data-opt="${k}" min="${a}" max="${b}" value="${opt[k]}"><output>${opt[k]}${u}</output></label>`, C = (k, l) => `<button class="tg" data-opt="${k}" aria-pressed="${opt[k]}">${l}</button>`, modes = `<div class="seg">${[['v', 'Body', 1], ['e', 'Hrany', 2], ['f', 'Plošky', 3], ['p', 'Díly', 4]].map(([m, l, k]) => `<button data-act="mode:${m}" title="${l} (${k})" aria-pressed="${sel.mode === m}">${icon(m === 'p' ? 'piece' : m)}${l}</button>`).join('')}</div>`; let h = `<span class="tbadge">${icon(t[1])}${t[0]}</span>`;
+  if (['sel', 'rot', 'scl', 'lasso'].includes(tool)) h += modes; if (['sel', 'rot', 'scl'].includes(tool)) h += '<span class="osep"></span>' + R('soft', 'Měkký dosah', 0, 80, ' mm'); if (tool === 'sel') h += C('normal', 'Jen kolmo k povrchu'); if (['sel', 'rot', 'scl', 'lasso'].includes(tool)) h += C('xray', 'Vybírat skrz'); if (tool === 'smooth' || tool === 'inflate') h += R('brush', 'Štětec', 8, 120, ' mm') + R('power', 'Síla', 5, 100, ' %'); if (tool === 'seam') h += C('link', 'Spojovat kliknutí') + btn('straight', 'b2', 'Srovnat švy') + btn('join', 'b2', 'Dotáhnout konce') + btn('clear', 'b2 odel', 'Smazat všechny') + btn('propose', 'b2', true); if (tool === 'knife') h += C('knifeSeam', 'Řez je rovnou šev'); if (tool === 'slice') h += btn('del', 'b2 odel', 'Smazat vybranou část') + btn('keep', 'b2', true); $('#opts').innerHTML = h; bars();
+}
+$('#opts').addEventListener('input', (e) => { const k = e.target.dataset.opt; if (k) { opt[k] = +e.target.value; e.target.nextElementSibling.textContent = opt[k] + (k === 'power' ? ' %' : ' mm'); } }); $('#opts').addEventListener('click', (e) => { const b = e.target.closest('button[data-opt]'); if (b) { const k = b.dataset.opt; opt[k] = !opt[k]; chain = null; b.setAttribute('aria-pressed', opt[k]); if (k === 'xray') paint(); } });
+let cxk = ''; function ctx() { const n = sel.set.size, e = $('#ctx'), L = !n || main !== 'maska' ? [] : sel.mode === 'v' ? ['relax', ...(n > 1 ? ['merge'] : []), ...(n > 2 ? ['addface'] : []), 'del'] : sel.mode === 'e' ? ['seam', 'hard', 'splite', ...(n === 1 ? ['flip', 'collapse'] : []), ...([...sel.set].some((k) => M.edgeMap(st.cage).get(k)?.length === 1) ? ['extr', 'hole'] : []), 'del'] : sel.mode === 'f' ? ['piece', 'subdiv', 'relax', 'keep', 'del'] : ['mergep', 'relax', 'del'], k = L.join(); e.hidden = !L.length; if (k !== cxk) { cxk = k; e.innerHTML = L.map((i, j) => btn(i, 'tb' + (i === 'del' ? ' odel' : ''), j === 0 ? true : i === 'hard' ? 'Ostrá' : i === 'merge' ? 'Sloučit' : i === 'extr' ? 'Vytáhnout' : false)).join(''); } bars(); }
+function foot() { if (!st || !pc) return; const n = sel.set.size, w = { v: ['bod', 'body', 'bodů'], e: ['hrana', 'hrany', 'hran'], f: ['ploška', 'plošky', 'plošek'], p: ['díl', 'díly', 'dílů'] }[sel.mode]; $('#fsel').textContent = n ? many(n, ...w) : 'Nic není vybráno'; $('#fhint').textContent = (TOUCH && HINTT[tool]) || HINT[tool]; $('#finfo').textContent = 'míry v mm'; $('#docinfo').textContent = `${many(tris(), 'trojúhelník', 'trojúhelníky', 'trojúhelníků')}, ${many(pc.list.length, 'díl', 'díly', 'dílů')}`; $('#szpill').innerHTML = icon('head') + `<span>${st.kind === 'prop' ? size().map((x) => cz(x / 10)).join(' × ') + ' cm' : 'Hlava ' + cz(st.circ) + ' cm'}</span>`; }
+
+// --- panely ---------------------------------------------------------------
+function panels() { if (!st || !pc) return; ui(); list(); props(); }
+const fieldN = (k, l, v, u = 'mm') => `<label class="ni">${l}<input data-prop="${k}" inputmode="decimal" value="${v}"><i>${u}</i></label>`, dl = (R) => `<div class="dl">${R.map(([a, b]) => `<span>${a}</span><b>${b}</b>`).join('')}</div>`, row = (L) => `<div class="irow">${L.map((i) => btn(i, 'b2' + (i === 'del' ? ' odel' : ''), true)).join('')}</div>`;
+function props() {
+  const e = $('#props'); if (e.contains(document.activeElement) && document.activeElement.matches('input')) return; const n = sel.set.size, c = st.cage; if (!n) { const b = size(); e.innerHTML = `<p class="note">Vyber bod, hranu, plošku nebo díl. Režimy přepínáš klávesami 1 až 4.</p>` + dl([['Trojúhelníků', cz(tris(), 0)], ['Bodů', cz(new Set(c.T).size, 0) + (st.sym ? ' na půlce' : '')], ['Rozměr', b.map((x) => cz(x / 10)).join(' × ') + ' cm'], ['Dílů', pc.list.length + (st.sym ? ' na půlku' : '')]]); return; }
+  const V = selV(), m = centre(V).map((x, d) => (x + st.org[d]) * st.scale), xyz = `<div class="nig n3">${['X', 'Y', 'Z'].map((l, d) => fieldN(d, l, cz(m[d]))).join('')}</div>`; const K = M.edgeMap(c), { A: Ar, N } = M.faceData(c), s2 = st.scale ** 2 / 100;
+  if (sel.mode === 'v') e.innerHTML = `<div class="phead"><b>${n === 1 ? 'Bod' : many(n, 'bod', 'body', 'bodů')}</b><span>${n === 1 ? 'poloha' : 'poloha středu'}</span></div>${xyz}${row(['relax', 'tosrc', ...(st.sym ? ['tomid'] : []), ...(n > 1 ? ['merge', 'align:0', 'align:1', 'align:2'] : []), ...(n > 2 ? ['addface'] : []), 'del'])}`;
+  else if (sel.mode === 'e') { let len = 0, ang = []; for (const k of sel.set) { len += M.dist(c.P, ...M.unkey(k)) * st.scale; const L = K.get(k); if (L.length === 2) ang.push(Math.acos(Math.max(-1, Math.min(1, N[3 * L[0]] * N[3 * L[1]] + N[3 * L[0] + 1] * N[3 * L[1] + 1] + N[3 * L[0] + 2] * N[3 * L[1] + 2]))) * 180 / Math.PI); } e.innerHTML = `<div class="phead"><b>${n === 1 ? 'Hrana' : many(n, 'hrana', 'hrany', 'hran')}</b></div>${dl([[n === 1 ? 'Délka' : 'Délka dohromady', cz(len) + ' mm'], ['Zlom mezi ploškami', ang.length ? (n > 1 ? 'průměr ' : '') + cz(ang.reduce((a, b) => a + b, 0) / ang.length, 0) + '°' : 'okraj'], ['Šev', [...sel.set].filter((k) => c.S.has(k)).length + ' z ' + n]])}${xyz}${row(['seam', 'hard', 'loop', 'splite', 'flip', 'collapse', 'extr', 'hole'])}`; }
+  else if (sel.mode === 'f') { let a = 0; for (const f of sel.set) a += Ar[f]; e.innerHTML = `<div class="phead"><b>${many(n, 'ploška', 'plošky', 'plošek')}</b></div>${dl([['Plocha', cz(a * s2) + ' cm²']])}${xyz}${row(['piece', 'subdiv', 'relax', 'tosrc', 'linked', 'keep', 'del'])}`; }
+  else { const i = [...sel.set][0], p = pc.list[i], q = flat?.key === fullKey() ? flat.pieces.find((x) => x.n === i) : null; e.innerHTML = `<div class="phead"><b>Díl ${label(i)}</b><span>${many(pieceFaces(i).size, 'ploška', 'plošky', 'plošek')}</span></div>${dl([['Plocha', cz(p.area * s2, 0) + ' cm²'], ['Sousedé', [...p.nb].sort((a, b) => a - b).map(label).join(', ') || 'žádní'], ...(q && !q.problem ? [['Natažení pěny', cz(q.stretch * 100) + ' %'], ['Vmáčknutí hran', q.gap >= 0.95 ? 'do ' + cz(q.gap, 0) + ' mm' : 'není potřeba']] : [])])}${xyz}${row(['mergep', 'relax', 'del'])}`; }
+  bars();
+}
+$('#props').addEventListener('change', (e) => { const d = e.target.dataset.prop; if (d === undefined) return; const v = num(e.target.value); e.target.blur(); if (!Number.isFinite(v)) { props(); return toast('Zadej číslo v milimetrech.', true); } const by = v / st.scale - st.org[d] - centre(selV())[d]; moved((p) => { p[d] += by; return p; }); });
+function note(p, q) { if (q && flat.key === fullKey()) { if (q.problem) return 'Uzavřený dokola, do roviny nejde. Přidej šev.'; if (q.flips > 3) return 'Nedá se narovnat, rozděl ho dalším švem.'; if (q.cross) return 'V rovině leze sám přes sebe. Rozděl ho.'; if (q.stretch > 0.09) return 'Hodně kulatý, pěna by se musela moc natáhnout.'; if (q.gap > 5) return 'Velký rozdíl hran, lepší bude další šev.'; return ''; } return p.chi === 2 ? 'Uzavřený dokola, přidej šev.' : ''; }
+function list() {
+  const s2 = st.scale ** 2 / 100, d = $('#pinfo'), cur = sel.mode === 'p' ? [...sel.set][0] : hi; const cnt = $('.win[data-win=dily] .cnt'); cnt.hidden = false; cnt.textContent = pc.list.length; d.replaceChildren(); const add = (t, bad) => { const p = document.createElement('p'); p.textContent = t; if (bad) p.className = 'bad'; d.append(p); };
+  if (pc.list.length < 2 && !st.cage.S.size) add('Model je zatím vcelku. Navrhni švy, nakresli je, nebo vyber plošky a udělej z nich díl.'); else add(`Pěna ${st.foam} mm, celkem ${cz(pc.list.reduce((s, p) => s + p.area, 0) * s2 * (st.sym ? 2 : 1), 0)} cm²${st.sym ? ' i s druhou půlkou' : ''}.`); if (pc.loose.size) { add('Žlutý šev nikde nekončí. Ve střihu z něj bude zástřih.', true); d.insertAdjacentHTML('beforeend', btn('join', 'b2', 'Dotáhnout za mě')); }
+  $('#plist').innerHTML = pc.list.map((p) => { const q = flat?.pieces.find((x) => x.n === p.n), w = note(p, q), g = q && flat.key === fullKey() && !q.problem ? (q.gap >= 0.95 ? `, vmáčknout do ${cz(q.gap, 0)} mm` : ', hrany sedí') : ''; return `<li><button data-piece="${p.n}" aria-pressed="${p.n === cur}"><i style="background:${TINT[p.n % TINT.length]}"></i><b>${label(p.n)}</b><span>${cz(p.area * s2, p.area * s2 < 10 ? 1 : 0)} cm²${g}</span>${w ? `<small>${w}</small>` : ''}</button></li>`; }).join(''); bars();
+}
+$('#plist').addEventListener('click', (e) => { const b = e.target.closest('[data-piece]'); if (!b) return; const n = +b.dataset.piece; if (sel.mode !== 'p') { sel = { mode: 'p', set: new Set() }; hi = -1; optbar(); } const was = sel.set.has(n); sel.set = new Set(was ? [] : [n]); hi = was ? -1 : n; paint(); panels(); });
+function ui() {
+  const val = (i, v) => { const e = $('#' + i); if (document.activeElement !== e) e.value = v; }, press = (id, v) => $$(`#${id} button`).forEach((x) => x.setAttribute('aria-pressed', x.dataset.v === String(v))); val('tri', triPos(st.count)); val('round', st.round); val('smooth', st.smooth); $('#symOn').checked = !!st.sym; const b = size(); ['dx', 'dy', 'dz'].forEach((k, i) => val(k, cz(b[i] / 10))); val('circ', cz(st.circ)); val('gap', cz(st.gap)); $('#headOn').checked = st.headOn; const bb = M.bbox(st.cage.P); for (const [i, d] of [['headY', 1], ['headZ', 2]]) { const e = $('#' + i), c = bb.mid[d] * st.scale; e.min = Math.round(c - 200); e.max = Math.round(c + 200); e.value = st.head['xyz'[d]]; }
+  press('kind', st.kind); press('foam', st.foam); press('paper', st.paper); press('bevel', st.bevel); press('mode', mode); $('#bend').checked = st.bend; $$('.headonly').forEach((e) => { e.hidden = st.kind === 'prop'; }); $('.headpos').hidden = !st.headOn || st.kind === 'prop'; $$('[data-mode]').forEach((e) => { e.hidden = e.dataset.mode !== mode; }); outs(); bars();
+}
+function outs() { const n = +$('#strips').value; $('#triOut').textContent = 'asi ' + cz(triCount(+$('#tri').value), 0); $('#roundOut').textContent = $('#round').value + ' %'; $('#smoothOut').textContent = $('#smooth').value; $('#countOut').textContent = $('#count').value + (st?.sym ? ' na půlku' : ''); $('#turn').max = Math.round(360 / n) - 1; $('#stripsOut').textContent = n; $('#turnOut').textContent = $('#turn').value + '°'; $('#crossOut').textContent = $('#cross').value; $('#ringsOut').textContent = $('#rings').value; }
+
+// Hlavní pohled a okno
+function shiftView() { const w = $('#sew'); view.off = main === 'maska' && !w.hidden && !w.classList.contains('min') && !w.classList.contains('big') && !w.style.left && cv.clientWidth > 860 ? w.offsetWidth * 0.36 : 0; view.resize(); }
+let main = 'maska'; function setMain(m) { main = m; const T = $('#three'), P = $('#plackaV'), a = m === 'maska'; $('#mainslot').append(a ? T : P); $('#sewslot').append(a ? P : T); $('#sewt').textContent = a ? 'Placka' : 'Maska'; $('#sewic').innerHTML = icon(a ? 'flat' : 'mask'); $('#views').hidden = !a; $('#opts').style.visibility = a ? '' : 'hidden'; sheets.side = !a; view.ctl.mouseButtons.LEFT = a ? -1 : 0; shiftView(); requestAnimationFrame(() => { view.resize(); sheets.size(); sheets.fit(); if (st) { paint(); view.fit(); } bars(); }); }
+
+// --- propojení ------------------------------------------------------------
+const on = (q, ev, fn) => $(q).addEventListener(ev, fn); document.addEventListener('click', (e) => { const b = e.target.closest('[data-act]'); const inMenu = pop?.contains(e.target); if (!inMenu || b) closeMenu(); if (b && !b.disabled) { if (b.closest('#welcome') && b.dataset.act !== 'open') $('#welcome').close(); run(b.dataset.act); if (b.dataset.act.startsWith('mode:')) optbar(); if (document.activeElement === b) b.blur(); } });
+on('#mainview', 'click', (e) => { const b = e.target.closest('button'); if (b) setMain(b.dataset.v); }); on('#dockbtn', 'click', () => $('#studio').classList.toggle('nodock')); on('#name', 'input', (e) => { name = e.target.value; dirty = true; }); on('#file', 'change', (e) => { const f = e.target.files[0]; e.target.value = ''; if (f) open(f); });
+on('#sew', 'click', (e) => { const b = e.target.closest('[data-sew]'); if (!b) return; const w = $('#sew'); if (b.dataset.sew === 'swap') setMain(main === 'maska' ? 'placka' : 'maska'); if (b.dataset.sew === 'big') { w.classList.remove('min'); w.classList.toggle('big'); w.style.left = w.style.top = ''; } if (b.dataset.sew === 'min') w.classList.toggle('min'); if (b.dataset.sew === 'x') { w.hidden = true; bars(); } shiftView(); }); drag($('#sew .wh'), () => ({ el: $('#sew'), move: (x, y) => { const w = $('#sew'), c = cv.getBoundingClientRect(); w.style.left = Math.max(0, Math.min(c.width - 80, x)) + 'px'; w.style.top = Math.max(0, Math.min(c.height - 36, y)) + 'px'; w.style.right = w.style.bottom = 'auto'; if (view.off) shiftView(); } }));
+for (const i of ['tri', 'smooth']) { on('#' + i, 'input', outs); on('#' + i, 'change', () => st && rebuild()); } on('#round', 'input', () => { outs(); if (!st) return; if (!on.r) on.r = snap(); st.round = +$('#round').value; place(fine, st.cage, ALPHA()); view.move(st.cage); view.lines(); view.draw(); }); on('#round', 'change', () => { if (!st) return; push(on.r || snap()); on.r = null; seen.r = -1; refresh(); }); on('#symOn', 'change', () => st && toggleSym());
+on('#count', 'input', outs); for (const i of ['#count', '#straight']) on(i, 'change', () => { if (live?.type === 'auto') doAuto(); }); for (const i of ['strips', 'turn', 'cross', 'rings', 'caps']) { on('#' + i, 'input', outs); on('#' + i, 'change', () => { outs(); if (live?.type === 'horn') doHorn(); }); } $$('#mode button').forEach((b) => b.addEventListener('click', () => { mode = b.dataset.v; if (st) ui(); }));
+$$('#kind button').forEach((b) => b.addEventListener('click', () => { if (!st) return; push(); st.kind = b.dataset.v; st.headOn = st.kind !== 'prop'; if (st.headOn) placeHead(); refresh(); view.fit(); })); for (const [id, f] of [['foam', Number], ['paper', String], ['bevel', String]]) $$(`#${id} button`).forEach((b) => b.addEventListener('click', () => { if (!st) return; push(); st[id] = f(b.dataset.v); refresh(); })); on('#bend', 'change', (e) => { if (!st) return; push(); st.bend = e.target.checked; refresh(); });
+const field = (id, lo, hi2, fn) => on(id, 'change', (e) => { if (!st) return; const v = num(e.target.value); e.target.blur(); if (!(v >= lo && v <= hi2)) { toast(`Zadej číslo od ${cz(lo)} do ${cz(hi2)}.`, true); return ui(); } push(); fn(v); refresh(); }); field('#circ', 40, 75, (v) => { st.circ = v; placeHead(); }); field('#gap', 0, 60, (v) => { st.gap = v; }); ['#dx', '#dy', '#dz'].forEach((k, i) => field(k, 1, 300, (v) => { rescale(v * 10 / size()[i]); setTimeout(() => view.fit()); }));
+on('#headOn', 'change', (e) => { if (!st) return; st.headOn = e.target.checked; if (st.headOn) placeHead(); refresh(); }); for (const [i, d] of [['#headY', 'y'], ['#headZ', 'z']]) on(i, 'input', (e) => { st.head[d] = +e.target.value; paint(); });
 addEventListener('keydown', (e) => {
-  if ($('#dlg').open) return; const k = e.key.toLowerCase(), typing = e.target.matches?.('input:not([type=range]):not([type=checkbox])');
-  if (e.ctrlKey || e.metaKey) { if (typing && k !== 's') return; if (k === 'z' && !e.shiftKey) { e.preventDefault(); undo(); } else if (k === 'y' || (k === 'z' && e.shiftKey)) { e.preventDefault(); redo(); } else if (k === 's') { e.preventDefault(); save(); } return; }
-  if (tool === 'draw' && chain.length && k === 'enter') { e.preventDefault(); endChain(true); } if (k === 'escape') { if (chain.length) endChain(false); else if (st && tool !== 'look') setTool('look'); }
-});
-let dragN = 0; addEventListener('dragenter', (e) => { e.preventDefault(); dragN++; document.body.classList.add('drop'); }); addEventListener('dragleave', () => { if (--dragN <= 0) { dragN = 0; document.body.classList.remove('drop'); } }); addEventListener('dragover', (e) => e.preventDefault());
-addEventListener('drop', (e) => { e.preventDefault(); dragN = 0; document.body.classList.remove('drop'); const f = e.dataTransfer.files[0]; if (f) { picks = { base: null, tip: null }; open(f); } });
-addEventListener('beforeunload', (e) => { if (dirty && st) e.preventDefault(); });
-$('#ver').textContent = __VER__; outs();
-if (__TEST__) window.__app = { get flat() { return flat; }, sheets, get st() { return st; }, get info() { return info; }, view, M, go, setTool };
+  if ($('dialog[open]')) return; const k = e.key.toLowerCase(), typing = e.target.matches?.('input:not([type=range]):not([type=checkbox])'), ctrl = e.ctrlKey || e.metaKey; if (k === 'escape') { closeMenu(); if (typing) return e.target.blur(); if (act) return cancel(); if (chain !== null) { chain = null; view.hover(null); return; } if (tool === 'base' || tool === 'tip') return setTool('sel'); if (sel.set.size) return setSel(new Set()); return setTool('sel'); }
+  if (ctrl) { const m = { z: e.shiftKey ? 'redo' : 'undo', y: 'redo', s: 'save', o: 'open', p: 'pdf', a: 'all', i: 'inv' }[k]; if (typing && !'sop'.includes(k)) return; if (m) { e.preventDefault(); run(m); } return; } if (typing || e.altKey) return; if (k === ' ') { space = true; e.preventDefault(); return; } if (!st) return;
+  if ('1234'.includes(k)) { setMode('vefp'[+k - 1]); return optbar(); } const ar = { arrowleft: [-1, 0], arrowright: [1, 0], arrowup: [0, 1], arrowdown: [0, -1] }[k]; if (ar && !e.target.matches?.('input')) { if (!sel.set.size) return; e.preventDefault(); const s = (e.shiftKey ? 10 : 1) / st.scale, ax = new THREE.Vector3(ar[0], ar[1], 0).applyQuaternion(view.cam.quaternion).toArray(), i = ax.reduce((b, x, d) => (Math.abs(x) > Math.abs(ax[b]) ? d : b), 0); moved((p) => { p[i] += Math.sign(ax[i]) * s; return p; }); return; }
+  if (k === 'delete' || k === 'backspace') { e.preventDefault(); return run('del'); } if (k === '+' || k === '=') return run('zin'); if (k === '-') return run('zout'); if (k === '?') return run('keys'); for (const t in TOOLS) if (TOOLS[t][2].toLowerCase() === k) return setTool(t); for (const i in A) if (A[i][2].toLowerCase() === k) return run(i);
+}); addEventListener('keyup', (e) => { if (e.key === ' ') space = false; });
+let dn = 0; addEventListener('dragenter', (e) => { e.preventDefault(); dn++; cv.classList.add('drop'); }); addEventListener('dragleave', () => { if (--dn <= 0) { dn = 0; cv.classList.remove('drop'); } }); addEventListener('dragover', (e) => e.preventDefault()); addEventListener('drop', (e) => { e.preventDefault(); dn = 0; cv.classList.remove('drop'); const f = e.dataTransfer.files[0]; if (f) open(f); }); addEventListener('beforeunload', (e) => { if (dirty && st) e.preventDefault(); });
+
+setupPanels(() => bars()); if (innerWidth <= 820) $('#studio').classList.add('nodock'); $('#ver').textContent = __VER__; setMain('maska'); setTool('sel'); outs(); bars(); sheets.clear(); $('#welcome').showModal();
+if (__TEST__) window.__app = { get st() { return st; }, get pc() { return pc; }, get flat() { return flat; }, get sel() { return sel; }, get fine() { return fine; }, get past() { return past; }, fresh: () => flat?.key === fullKey(), view, sheets, M, run, setTool, setMode };

@@ -1,0 +1,22 @@
+// Výpočet střihu mimo hlavní vlákno: rozložení, listy, PDF a SVG
+import { layFlat } from './flat.js';
+import { drawPiece } from './pattern.js';
+import { pack } from './pack.js';
+import { PAPER, sheet, cover, pdf, svg } from './out.js';
+
+let last = null; const name = (n) => 'A' + (n + 1);
+async function run(d) {
+  if (d.op === 'flat') {
+    const m = { P: d.P, T: d.T, S: new Set(d.S), H: new Set(), sel: new Uint8Array(d.T.length / 3) };
+    const res = last?.k === d.k ? last.res : layFlat(m, { scale: d.scale, foam: d.foam, bend: d.bend, sym: d.sym }), num = res.pieces.map((p) => (p.f0 === undefined ? -1 : d.label[p.f0])), { W, H } = PAPER[d.paper], ok = res.pieces.filter((p) => p.loops.length);
+    for (const p of ok) for (const a of [0, 1]) { const V = p.loops[0].map((e) => e.p[a]), w = V.reduce((x, y) => Math.max(x, y), -Infinity) - V.reduce((x, y) => Math.min(x, y), Infinity); if (!(w < 4500)) throw new Error(`Díl ${name(num[p.id])} je delší než 4,5 metru, na listy se nerozloží. Zmenši ho nebo vrať poslední úpravu.`); }
+    const lay = pack(ok.map((p) => ({ id: p.id, P: p.loops[0].map((e) => e.p) })), W, H), an = new Map(lay.place.map((p) => [p.id, p.angle])), draw = new Map(ok.map((p) => [p.id, drawPiece(res, p, an.get(p.id), { foam: d.foam, bevel: d.bevel, name: (i) => name(num[i]), rank: (i) => num[i], sym: !!d.sym })]));
+    last = { k: d.k, res, num, lay, draw, d };
+    return { lay: { ...lay, place: lay.place.map((p) => ({ ...p, id: num[p.id] })) }, draw: [...draw].map(([i, q]) => [num[i], q]), pieces: res.pieces.map((p) => ({ n: num[p.id], area: p.area, stretch: p.stretch || 0, gap: p.gap, flips: p.flips || 0, cross: !!p.cross, problem: p.problem })) };
+  }
+  const { lay, draw, d: o, num } = last;
+  if (d.op === 'svg') return svg(lay, draw, (i) => name(num[i]));
+  const sh = [cover(lay, draw, o.paper, { ...d.cover, sym: !!o.sym })]; lay.groups.forEach((g, gi) => { for (let r = 0; r < g.rows; r++) for (let c = 0; c < g.cols; c++) sh.push(sheet(lay, draw, o.paper, gi, c, r)); });
+  return pdf(sh, d.cover.title);
+}
+self.onmessage = async (e) => { try { self.postMessage({ id: e.data.id, r: await run(e.data) }); } catch (x) { self.postMessage({ id: e.data.id, err: String(x?.message || x) }); } };

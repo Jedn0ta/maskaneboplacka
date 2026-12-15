@@ -2,15 +2,18 @@
 
 Webová aplikace, která z 3D modelu připraví díly na masku nebo cosplay doplněk z EVA pěny. Celá je v jednom souboru `dist/index.html`, stačí ho nahrát na web. Model se zpracuje v prohlížeči a nikam se neposílá.
 
-## Co umí (verze 0.2.0)
+## Co umí (verze 0.3.0)
 
-- **Model:** OBJ, STL a GLB, věrnost tvaru od hranatého low poly po hladký, vyhlazení skenů, otočení
-- **Velikost:** podle obvodu hlavy, tloušťky pěny a vůle, nebo podle rozměru v cm, kontrola na modelu hlavy
-- **Část:** štětec, laso, rovný řez, celý kus, odebrání vnitřní stěny u modelů pro 3D tisk, práce s jednou půlkou
-- **Švy:** automatický návrh, kreslení a mazání rukou, dotažení nedokončených švů, pruhy pro rohy a koule
-- **Střih:** rozložení dílů do roviny, sousedé, lícovací značky, úkosy (přesné nebo jen 45°), rozdíly délek hran v mm, propojení listů s 3D pohledem
-- **Výstup:** PDF v měřítku 1:1 na A4, A3 nebo US Letter s úvodním listem, SVG s vrstvami
-- **Projekt:** uložení a otevření souboru `.placka`, zpět a vpřed
+Studio má nahoře nabídky a hlavní lištu, vlevo nástroje, vpravo panely. Panely jdou odepnout, sbalit, zavřít a rozložení si stránka pamatuje.
+
+- **Kostra modelu:** nahraný OBJ, STL nebo GLB se převede na síť o stovkách trojúhelníků, se kterou se dál pracuje. Oblost mezi body se nastavuje posuvníkem.
+- **Úpravy bodů:** výběr bodů, hran, plošek a dílů, posun tažením i číslem, otočení, měřítko, měkký dosah, přidání, sloučení a smazání bodů, překlopení hran, vytažení okraje, štětce na uhlazení a vytažení, nůž, rovný řez, laso, měření
+- **Souměrnost:** upravuje se jedna půlka, druhá se zrcadlí
+- **Švy:** automatický návrh, kreslení kliknutím i tažením, díl z vybraných plošek, srovnání bodů podél švů, pruhy pro rohy a koule
+- **Velikost:** podle obvodu hlavy, tloušťky pěny a vůle, nebo podle rozměru v cm
+- **Střih:** přepočítává se při práci ve vedlejším vlákně; sousedé, lícovací značky, úkosy, rozdíly délek hran v mm
+- **Výstup:** PDF v měřítku 1:1 na A4, A3 nebo US Letter s úvodním listem, SVG s vrstvami, upravený model jako OBJ
+- **Projekt:** uložení a otevření souboru `.placka` (ze souborů verze 0.2 převede tvar, švy je potřeba rozvrhnout znovu), zpět a vpřed
 
 ## Jak se to počítá
 
@@ -21,8 +24,7 @@ Webová aplikace, která z 3D modelu připraví díly na masku nebo cosplay dopl
 ## Co ještě chybí
 
 1. Zkušební slepení: složit ploché díly zpátky do 3D a porovnat s modelem
-2. Hranatý režim s ohyby uvnitř dílu
-3. Ověření na skutečné pěně (kolik se dá vmáčknout, jak sedí úkosy)
+2. Ověření na skutečné pěně (kolik se dá vmáčknout, jak sedí úkosy)
 
 ## Sestavení
 
@@ -37,13 +39,17 @@ npm run build
 | Soubor | Obsah |
 | --- | --- |
 | `src/mesh.js` | síť, řezy, cesty, švy, díly |
+| `src/cage.js` | kostra modelu a oblý povrch z ní |
+| `src/edit.js` | úpravy bodů, hran a plošek |
 | `src/horn.js` | osa rohu a dělení na pruhy |
 | `src/segment.js` | automatický návrh švů, souměrnost |
 | `src/prepare.js` | čtení souborů, zjednodušení |
 | `src/flat.js` | rozložení do roviny, značky, úhly, rozdíly délek |
 | `src/pattern.js`, `pack.js`, `out.js` | kresba dílu, rozvržení na listy, PDF a SVG |
+| `src/worker.js` | výpočet střihu ve vedlejším vlákně |
 | `src/view.js`, `sheets.js` | 3D pohled a náhled listů |
+| `src/panels.js`, `icons.js` | panely a ikony |
 | `src/app.js`, `index.html`, `style.css` | ovládání a vzhled |
 | `test/` | zkoušky výpočtů na krychli, válci, kouli a rohu |
 
-Použité knihovny: three.js, three-mesh-bvh, meshoptimizer (MIT), písmo Signika (SIL Open Font License).
+Použité knihovny: three.js, three-mesh-bvh, meshoptimizer (MIT), písma Figtree a Sora (SIL Open Font License).

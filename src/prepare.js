@@ -4,9 +4,8 @@ import { STLLoader } from 'three/examples/jsm/loaders/STLLoader.js';
 import { OBJLoader } from 'three/examples/jsm/loaders/OBJLoader.js';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { MeshBVH } from 'three-mesh-bvh';
-import { MeshoptSimplifier } from 'meshoptimizer/simplifier';
 import { MeshoptDecoder } from 'meshoptimizer/decoder';
-import { weld, orient, makeMesh, smooth, refine, bbox, faceData, compact, cutByField, keepFaces, relaxInterior } from './mesh.js';
+import { weld, makeMesh, bbox, faceData, cutByField, keepFaces, edgeMap } from './mesh.js';
 
 export async function readFile(name, buf) {
   const ext = name.toLowerCase().split('.').pop(); let root;
@@ -51,27 +50,27 @@ export function projector(m) {
   return (q) => { p.set(q[0], q[1], q[2]); const h = bvh.closestPointToPoint(p, r); return h ? [h.point.x, h.point.y, h.point.z] : q; };
 }
 
-export const WORK = 20000;
-export const edgeFor = (m, n = WORK) => Math.sqrt(2.309 * faceData(m).A.reduce((s, x) => s + x, 0) / n);
-
-// detail 0–100: 0 = hodně hranatý tvar, 100 = co nejvěrnější
-export async function prepare(raw, detail, smoothing) {
-  await MeshoptSimplifier.ready;
-  let m = smooth(makeMesh(raw.P, raw.T), smoothing);
-  // do 60 se zjednodušuje na počet plošek (hranatý vzhled), výš podle dovolené odchylky tvaru
-  const simp = (count, err) => { const [ix] = MeshoptSimplifier.simplify(m.T, Float32Array.from(m.P), 3, Math.min(m.T.length, count * 3), err, []); if (ix.length >= 12) m = compact(makeMesh(m.P, ix)); };
-  const few = Math.round(120 * Math.pow(30, Math.min(detail, 60) / 60));
-  if (detail < 60) { if (m.T.length / 3 > few) simp(few, 1); } else { simp(few, 0.0003 + (100 - detail) / 40 * 0.001); if (m.T.length / 3 > 45000) simp(45000, 1); }
-  m = orient(m);
-  const shown = m.T.length / 3, project = projector(m);
-  m = refine(m, edgeFor(m), project);
-  return { mesh: m, project, shape: shown };
-}
-
 // Vyřízne otvor podle funkce polohy (ukázková maska)
 export function trim(m, fn) {
   const f = new Float64Array(m.P.length / 3); for (let v = 0; v < f.length; v++) f[v] = fn(m.P[3 * v], m.P[3 * v + 1], m.P[3 * v + 2]);
   const r = cutByField(m, f, { mark: false });
   return keepFaces(r, (t) => r.f[r.T[3 * t]] + r.f[r.T[3 * t + 1]] + r.f[r.T[3 * t + 2]] > 0);
 }
-export const retidy = (m, project) => { m = refine(m, edgeFor(m), project); relaxInterior(m, 1, project); return m; };
+
+// Nejbližší ploška sítě pro řadu bodů
+export function nearestFace(m) {
+  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(Float32Array.from(m.P), 3)); g.setIndex(new THREE.BufferAttribute(Uint32Array.from(m.T), 1)); const bvh = new MeshBVH(g, { indirect: true }), p = new THREE.Vector3(), r = {}; return (x, y, z) => bvh.closestPointToPoint(p.set(x, y, z), r)?.faceIndex ?? -1;
+}
+
+// Modely na 3D tisk mají stěnu zvenku i zevnitř. Najde vnitřní stěnu i s úzkým lemem, vrací plošky k odebrání.
+export function innerWall(src, mask) {
+  const m = makeMesh(src.P, src.T), { N, C, A } = faceData(m), n = A.length, b = bbox(m.P), c = b.mid.slice(); if (mask) c[2] = b.lo[2] - b.size[2] * 0.1; const s = new Float64Array(n), nb = Array.from({ length: n }, () => []), dot = (f, g) => N[3 * f] * N[3 * g] + N[3 * f + 1] * N[3 * g + 1] + N[3 * f + 2] * N[3 * g + 2];
+  for (const L of edgeMap(m).values()) if (L.length === 2) { nb[L[0]].push(L[1]); nb[L[1]].push(L[0]); }
+  for (let f = 0; f < n; f++) { const d = [0, 1, 2].map((i) => C[3 * f + i] - c[i]), l = Math.hypot(...d) || 1; s[f] = (N[3 * f] * d[0] + N[3 * f + 1] * d[1] + N[3 * f + 2] * d[2]) / l; }
+  for (let i = 0; i < 25; i++) { const q = s.slice(); for (let f = 0; f < n; f++) { let x = q[f], w = 1; for (const g of nb[f]) { const k = Math.max(0, dot(f, g)) ** 4; x += k * q[g]; w += k; } s[f] = x / w; } }
+  const sel = Uint8Array.from(s, (x) => (x < -0.05 ? 1 : 0)), got = sel.reduce((a, x, f) => a + x * A[f], 0) / A.reduce((a, x) => a + x, 0); if (got < 0.06) return null;
+  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(Float32Array.from(m.P), 3)); g.setIndex(new THREE.BufferAttribute(m.T.slice(), 1)); const bvh = new MeshBVH(g), ray = new THREE.Ray(), t = [];
+  for (let f = 0; f < n; f += Math.max(1, Math.floor(n / 900))) if (sel[f]) { const d = [0, 1, 2].map((i) => -N[3 * f + i]); ray.origin.set(...[0, 1, 2].map((i) => C[3 * f + i] + 0.02 * d[i])); ray.direction.set(...d); const h = bvh.raycastFirst(ray, THREE.DoubleSide); if (h) t.push(h.distance); }
+  if (t.length > 4) { const w = t.sort((a, b2) => a - b2)[t.length >> 1] * 1.5, q = []; if (w < 30) { for (let f = 0; f < n; f++) if (sel[f] && nb[f].some((x) => !sel[x])) q.push([f, f, false]); while (q.length) { const [f, s0, rim] = q.pop(); for (const x of nb[f]) { if (sel[x] || Math.hypot(C[3 * x] - C[3 * s0], C[3 * x + 1] - C[3 * s0 + 1], C[3 * x + 2] - C[3 * s0 + 2]) > w || (rim && dot(f, x) < 0.75)) continue; sel[x] = 1; q.push([x, s0, true]); } } } }
+  return sel;
+}

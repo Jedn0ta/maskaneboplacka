@@ -1,161 +1,131 @@
-// 3D pohled: pěna, švy stříbrným fixem, řezací podložka v centimetrech, hlava
+// 3D pohled studia: pěna, kostra, švy, výběr, táhlo, podložka, hlava
 import * as THREE from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
+import { TransformControls } from 'three/examples/jsm/controls/TransformControls.js';
 import { LineSegments2 } from 'three/examples/jsm/lines/LineSegments2.js';
 import { LineSegmentsGeometry } from 'three/examples/jsm/lines/LineSegmentsGeometry.js';
 import { LineMaterial } from 'three/examples/jsm/lines/LineMaterial.js';
 import { MeshBVH, acceleratedRaycast } from 'three-mesh-bvh';
-import { edgeMap, unkey, seamLines, bbox, dist } from './mesh.js';
+import { edgeMap, unkey, key, seamLines, dist } from './mesh.js';
 
-export const COL = { foam: '#42494d', silver: '#dfe5e6', mark: '#f2b81b', bad: '#ff7a4d', paper: '#e8ecea', mat: '#2c6b57' };
-const TONES = [0, 0.055, -0.045, 0.1, 0.028, -0.02, 0.075];
-const TINT = ['#6f8f7c', '#8a7a5c', '#5f7f93', '#94695f', '#7c7496', '#86914f', '#4f8d8a', '#a0845f'].map((c) => new THREE.Color(c));
-
-// Kde model stojí na podložce (mm): střed nad nulou, spodek na podložce
-export const stand = (b, scale, sym) => [0, 1, 2].map((d) => -(d === 1 ? b.lo[1] : sym?.axis === d ? sym.at : b.mid[d]) * scale);
+export const COL = { foam: '#454b4e', silver: '#f1f3f0', acc: '#e8694b', hover: '#f4c20d', bad: '#f4c20d', mat: '#0d4537' };
+const TONES = [0, 0.05, -0.045, 0.09, 0.025, -0.02, 0.07];
+export const TINT = ['#6f9a80', '#c9a24d', '#6d8fb0', '#c07660', '#8d80ad', '#98a358', '#5b9c99', '#b98c5c', '#a86f86', '#7f8a94'];
+const TC = TINT.map((c) => new THREE.Color(c));
 
 export class View {
   constructor(el) {
-    this.el = el;
-    const r = this.r = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: false });
-    r.setPixelRatio(Math.min(2, devicePixelRatio)); r.setClearColor(COL.paper); el.prepend(r.domElement);
-    const s = this.s = new THREE.Scene();
-    this.cam = new THREE.PerspectiveCamera(32, 1, 5, 8000); this.cam.position.set(230, 330, 900);
-    s.add(new THREE.HemisphereLight('#ffffff', '#8fa39a', 1.9));
-    const k = new THREE.DirectionalLight('#ffffff', 2.2); k.position.set(-300, 500, 420); s.add(k);
-    this.rim = new THREE.DirectionalLight('#dfeaff', 0.9); this.rim.position.set(300, 200, -400); s.add(this.rim);
-    this.ctl = new OrbitControls(this.cam, r.domElement); this.ctl.enableDamping = false; this.ctl.maxDistance = 4000; this.ctl.minDistance = 40; this.ctl.target.set(0, 130, 0); this.ctl.update();
-    this.ctl.addEventListener('change', () => this.draw());
-    this.g = new THREE.Group(); s.add(this.g);
-    this.foam = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.93, metalness: 0, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: 1.5, polygonOffsetUnits: 2 });
-    this.ghostMat = new THREE.MeshStandardMaterial({ color: '#a9b4b1', roughness: 1, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: 2, polygonOffsetUnits: 3 });
-    const lm = (color, w, o = {}) => new LineMaterial({ color, linewidth: w, ...o });
-    this.L = { seam: this.line(lm(COL.silver, 2.6)), tick: this.line(lm(COL.silver, 2.6)), rim: this.line(lm('#f7f9f8', 1.4)), loose: this.line(lm(COL.bad, 3)), hover: this.line(lm(COL.mark, 4)), axis: this.line(lm(COL.mark, 2.5, { dashed: true, dashSize: 6, gapSize: 5, depthTest: false, transparent: true, opacity: 0.9 })) };
-    this.dots = new THREE.Group(); this.g.add(this.dots);
-    s.add(this.mat = this.makeMat()); document.fonts?.load('600 20px Signika').then(() => { const n = this.makeMat(); s.remove(this.mat); s.add(this.mat = n); this.draw(); }); this.head = null; this.ray = new THREE.Raycaster();
+    this.el = el; const r = this.r = new THREE.WebGLRenderer({ antialias: true }); r.setPixelRatio(Math.min(2, devicePixelRatio)); r.setClearColor(COL.mat); el.prepend(r.domElement); this.cv = r.domElement;
+    const s = this.s = new THREE.Scene(); this.cam = new THREE.PerspectiveCamera(30, 1, 5, 8000); this.cam.position.set(230, 330, 900);
+    s.add(new THREE.HemisphereLight('#ffffff', '#8fa39a', 2.1)); const k = new THREE.DirectionalLight('#fffaf0', 2.3); k.position.set(-300, 500, 420); s.add(k); const b = new THREE.DirectionalLight('#dfeaff', 1); b.position.set(300, 200, -400); s.add(b);
+    this.ctl = new OrbitControls(this.cam, this.cv); this.ctl.enableDamping = false; this.ctl.maxDistance = 5000; this.ctl.minDistance = 25; this.ctl.target.set(0, 100, 0); this.ctl.update(); this.ctl.addEventListener('change', () => this.draw());
+    this.g = new THREE.Group(); this.tw = new THREE.Group(); this.tw.matrixAutoUpdate = false; this.g.add(this.tw); s.add(this.g);
+    this.foam = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.92, metalness: 0, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: 1.5, polygonOffsetUnits: 2 });
+    const lm = (color, w, o = {}) => new LineMaterial({ color, linewidth: w, side: THREE.DoubleSide, ...o });
+    this.L = {}; for (const [n, m] of Object.entries({ wire: lm('#ffffff', 1, { transparent: true, opacity: 0.3 }), hard: lm('#9fb9ff', 2), rim: lm('#ffffff', 1.6, { transparent: true, opacity: 0.75 }), seam: lm(COL.silver, 3), tick: lm(COL.silver, 3), loose: lm(COL.bad, 3), esel: lm(COL.acc, 5), hover: lm(COL.hover, 5), axis: lm(COL.hover, 2, { depthTest: false }) })) this.L[n] = this.line(m);
+    const disc = document.createElement('canvas'); disc.width = disc.height = 32; const x = disc.getContext('2d'); x.beginPath(); x.arc(16, 16, 13, 0, 7); x.fillStyle = '#fff'; x.fill(); x.lineWidth = 4; x.strokeStyle = 'rgba(20,24,22,.95)'; x.stroke(); const tex = new THREE.CanvasTexture(disc);
+    this.D = {}; for (const [n, c, size] of [['dots', '#f5f2ec', 7], ['dsel', COL.acc, 12], ['dhov', COL.hover, 13]]) { const m = new THREE.PointsMaterial({ color: c, size, sizeAttenuation: false, map: tex, alphaTest: 0.4, transparent: true }); this.D[n] = [this.g, this.tw].map((p) => { const o = new THREE.Points(new THREE.BufferGeometry(), m); o.frustumCulled = false; o.visible = false; o.renderOrder = 3; p.add(o); return o; }); }
+    s.add(this.mat = this.makeMat()); document.fonts?.load('600 20px Figtree').then(() => { const n = this.makeMat(); n.visible = this.mat.visible; s.remove(this.mat); s.add(this.mat = n); this.draw(); });
+    this.head = null; this.ray = new THREE.Raycaster(); this.ray.firstHitOnly = true;
+    this.piv = new THREE.Object3D(); s.add(this.piv); this.tc = new TransformControls(this.cam, this.cv); this.tc.setSize(0.85); s.add(this.tc.getHelper()); this.tc.enabled = false; this.tc.addEventListener('change', () => this.draw()); this.tc.addEventListener('dragging-changed', (e) => { this.ctl.enabled = !e.value; });
     new ResizeObserver(() => this.resize()).observe(el); this.resize();
   }
-  line(mat) { const l = new LineSegments2(new LineSegmentsGeometry(), mat); l.visible = false; l.frustumCulled = false; this.g.add(l); return l; }
-  setLine(n, a) { const l = this.L[n]; l.visible = a.length > 0; if (a.length) { l.geometry.dispose(); l.geometry = new LineSegmentsGeometry(); l.geometry.setPositions(a); if (n === 'axis') l.computeLineDistances(); } }
+  line(mat) { const L = [this.g, this.tw].map((p) => { const l = new LineSegments2(new LineSegmentsGeometry(), mat); l.visible = false; l.frustumCulled = false; p.add(l); return l; }); return L; }
+  setLine(n, a) { const [l, t] = this.L[n]; l.visible = t.visible = a.length > 0; if (a.length) { l.geometry.dispose(); l.geometry = t.geometry = new LineSegmentsGeometry().setPositions(a); } }
+  setDots(n, a) { for (const o of this.D[n]) { o.visible = a.length > 0; } if (a.length) { const g = this.D[n][0].geometry; g.dispose(); const q = new THREE.BufferGeometry().setAttribute('position', new THREE.Float32BufferAttribute(a, 3)); for (const o of this.D[n]) o.geometry = q; } }
   makeMat() {
-    const W = 900, H = 600, c = document.createElement('canvas'); c.width = W * 2; c.height = H * 2; const x = c.getContext('2d'); x.scale(2, 2);
-    x.fillStyle = COL.mat; x.fillRect(0, 0, W, H);
-    for (let i = 0; i <= 90; i++) { x.strokeStyle = i % 5 ? 'rgba(220,240,228,.13)' : 'rgba(225,243,232,.42)'; x.lineWidth = i % 5 ? 0.7 : 1; x.beginPath(); x.moveTo(i * 10, 20); x.lineTo(i * 10, H - 20); if (i <= 60) { x.moveTo(20, i * 10); x.lineTo(W - 20, i * 10); } x.stroke(); }
-    x.fillStyle = COL.mat; for (const r of [[0, 0, W, 20], [0, H - 20, W, 20], [0, 0, 20, H], [W - 20, 0, 20, H]]) x.fillRect(...r);
-    x.strokeStyle = 'rgba(225,243,232,.6)'; x.strokeRect(20, 20, W - 40, H - 40); x.fillStyle = 'rgba(230,246,237,.85)'; x.font = '600 10px Signika'; x.textAlign = 'center'; x.textBaseline = 'middle';
-    for (let i = 0; i <= 80; i += 10) x.fillText(i, 50 + i * 10, H - 9); for (let i = 0; i <= 50; i += 10) x.fillText(i, 10, H - 50 - i * 10);
-    const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8;
-    const m = new THREE.Mesh(new THREE.PlaneGeometry(W, H), new THREE.MeshBasicMaterial({ map: t })); m.rotation.x = -Math.PI / 2; m.position.y = -1; return m;
+    const W = 900, H = 600, c = document.createElement('canvas'); c.width = W * 2; c.height = H * 2; const x = c.getContext('2d'); x.scale(2, 2); x.fillStyle = '#16604c'; x.fillRect(0, 0, W, H);
+    for (let i = 0; i <= 90; i++) { x.strokeStyle = i % 5 ? 'rgba(255,255,255,.1)' : 'rgba(255,255,255,.3)'; x.lineWidth = i % 5 ? 0.7 : 1; x.beginPath(); x.moveTo(i * 10, 20); x.lineTo(i * 10, H - 20); if (i <= 60) { x.moveTo(20, i * 10); x.lineTo(W - 20, i * 10); } x.stroke(); }
+    x.fillStyle = '#16604c'; for (const r of [[0, 0, W, 20], [0, H - 20, W, 20], [0, 0, 20, H], [W - 20, 0, 20, H]]) x.fillRect(...r); x.strokeStyle = 'rgba(255,255,255,.5)'; x.strokeRect(20, 20, W - 40, H - 40); x.fillStyle = 'rgba(255,255,255,.8)'; x.font = '600 10px Figtree'; x.textAlign = 'center'; x.textBaseline = 'middle'; for (let i = 0; i <= 80; i += 10) x.fillText(i, 50 + i * 10, H - 9); for (let i = 0; i <= 50; i += 10) x.fillText(i, 10, H - 50 - i * 10);
+    const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8; const m = new THREE.Mesh(new THREE.PlaneGeometry(W, H), new THREE.MeshBasicMaterial({ map: t })); m.rotation.x = -Math.PI / 2; m.position.y = -1; return m;
   }
-  resize() { const w = this.el.clientWidth || 1, h = this.el.clientHeight || 1; this.r.setSize(w, h); this.cam.aspect = w / h; this.cam.updateProjectionMatrix(); for (const l of Object.values(this.L)) l.material.resolution.set(w, h); this.draw(); }
-  draw() { if (this.q) return; this.q = requestAnimationFrame(() => { this.q = 0; this.render(); }); }
+  resize() { const w = this.el.clientWidth, h = this.el.clientHeight; if (!w || !h) return; this.r.setSize(w, h); this.cam.aspect = w / h; if (this.off) this.cam.setViewOffset(w, h, this.off, 0, w, h); else this.cam.clearViewOffset(); this.cam.updateProjectionMatrix(); for (const [l] of Object.values(this.L)) l.material.resolution.set(w, h); this.draw(); }
+  draw() { if (!this.q) this.q = requestAnimationFrame(() => { this.q = 0; this.render(); }); }
   render() { this.r.render(this.s, this.cam); this.after?.(); }
 
-  // m: síť, o: { scale, sym, piece: pole dílů, hi, near, tint, marks }
-  show(m, o) {
-    this.m = m; this.o = o; const { P, T } = m, n = T.length / 3;
-    if (this.built !== m) {
-      this.built = m;
-      const pos = new Float32Array(9 * n), nor = new Float32Array(9 * n), fn = new Float32Array(3 * n), inc = Array.from({ length: P.length / 3 }, () => []);
-      for (let f = 0; f < n; f++) {
-        const a = 3 * T[3 * f], b = 3 * T[3 * f + 1], c = 3 * T[3 * f + 2], u = [P[b] - P[a], P[b + 1] - P[a + 1], P[b + 2] - P[a + 2]], v = [P[c] - P[a], P[c + 1] - P[a + 1], P[c + 2] - P[a + 2]];
-        const x = u[1] * v[2] - u[2] * v[1], y = u[2] * v[0] - u[0] * v[2], z = u[0] * v[1] - u[1] * v[0]; fn[3 * f] = x; fn[3 * f + 1] = y; fn[3 * f + 2] = z;
-        for (let i = 0; i < 3; i++) { inc[T[3 * f + i]].push(f); for (let d = 0; d < 3; d++) pos[9 * f + 3 * i + d] = P[3 * T[3 * f + i] + d]; }
-      }
-      const len = (f) => Math.hypot(fn[3 * f], fn[3 * f + 1], fn[3 * f + 2]) || 1; this.vn = new Float32Array(P.length);
-      for (let f = 0; f < n; f++) { const lf = len(f); for (let i = 0; i < 3; i++) { let x = 0, y = 0, z = 0; for (const g of inc[T[3 * f + i]]) { const d = (fn[3 * f] * fn[3 * g] + fn[3 * f + 1] * fn[3 * g + 1] + fn[3 * f + 2] * fn[3 * g + 2]) / lf / len(g); if (d > 0.9) { x += fn[3 * g]; y += fn[3 * g + 1]; z += fn[3 * g + 2]; } } const l = Math.hypot(x, y, z) || 1, j = 9 * f + 3 * i; nor[j] = x / l; nor[j + 1] = y / l; nor[j + 2] = z / l; const v = 3 * T[3 * f + i]; this.vn[v] += fn[3 * f]; this.vn[v + 1] += fn[3 * f + 1]; this.vn[v + 2] += fn[3 * f + 2]; } }
-      for (let v = 0; v < P.length; v += 3) { const l = Math.hypot(this.vn[v], this.vn[v + 1], this.vn[v + 2]) || 1; for (let d = 0; d < 3; d++) this.vn[v + d] /= l; }
-      const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(pos, 3)); g.setAttribute('normal', new THREE.BufferAttribute(nor, 3)); g.setAttribute('color', new THREE.BufferAttribute(new Float32Array(9 * n), 3));
-      g.boundsTree = new MeshBVH(g, { indirect: true });
-      if (this.mesh) { this.g.remove(this.mesh, this.ghost); this.mesh.geometry.dispose(); }
-      this.mesh = new THREE.Mesh(g, this.foam); this.mesh.raycast = acceleratedRaycast; this.ghost = new THREE.Mesh(g, this.ghostMat); this.ghost.matrixAutoUpdate = false; this.g.add(this.mesh, this.ghost);
-      this.box = bbox(P);
-    }
-    this.ghost.visible = !!o.sym;
-    if (o.sym) { const M = new THREE.Matrix4(), s = [1, 1, 1], t = [0, 0, 0]; s[o.sym.axis] = -1; t[o.sym.axis] = 2 * o.sym.at; M.makeScale(...s).setPosition(...t); this.ghost.matrix.copy(M); this.ghost.matrixWorldNeedsUpdate = true; }
-    this.g.scale.setScalar(o.scale); this.g.position.set(...stand(this.box, o.scale, o.sym));
-    this.g.updateMatrixWorld(true);
-    this.paint(); this.drawSeams(); this.draw();
+  // Nová topologie: jemná síť + kostra
+  load(fine, cage) {
+    this.fine = fine; const { T, P } = fine.mesh, n = T.length; this.inc = Array.from({ length: P.length / 3 }, () => []); for (let i = 0; i < n; i++) this.inc[T[i]].push((i / 3) | 0);
+    const g = new THREE.BufferGeometry(); for (const a of ['position', 'normal', 'color']) g.setAttribute(a, new THREE.BufferAttribute(new Float32Array(3 * n), 3));
+    if (this.mesh) { this.mesh.geometry.dispose(); this.g.remove(this.mesh); this.tw.remove(this.ghost); } this.mesh = new THREE.Mesh(g, this.foam); this.ghost = new THREE.Mesh(g, this.foam); for (const m of [this.mesh, this.ghost]) { m.raycast = acceleratedRaycast; m.frustumCulled = false; } this.g.add(this.mesh); this.tw.add(this.ghost);
+    this.wireOf = new Map(); for (const [k, o] of fine.wire) (this.wireOf.get(o) || this.wireOf.set(o, []).get(o)).push(k); this.move(cage, true);
   }
-  paint() {
-    const { m, o } = this; if (!m) return; const c = this.mesh.geometry.attributes.color, base = new THREE.Color(COL.foam), mark = new THREE.Color(COL.mark), nearC = new THREE.Color('#7f9a92'), t = new THREE.Color();
-    for (let f = 0; f < m.T.length / 3; f++) {
-      const p = o.piece ? o.piece[f] : -1;
-      if (p >= 0 && o.tint) t.copy(TINT[o.order[p] % TINT.length]); else { t.copy(base); if (p >= 0) t.offsetHSL(0, 0, TONES[o.order[p] % TONES.length]); }
-      if (p >= 0 && p === o.hi) t.copy(mark); else if (p >= 0 && o.near?.has(p)) t.copy(nearC);
-      if (o.sel && m.sel[f]) t.copy(mark);
-      for (let i = 0; i < 3; i++) c.setXYZ(3 * f + i, t.r, t.g, t.b);
-    }
-    c.needsUpdate = true; this.draw();
+  // Jen posunuté body
+  move(cage, settle = false) {
+    this.cage = cage; const { T, P } = this.fine.mesh, n = T.length / 3, g = this.mesh.geometry, pos = g.attributes.position.array, nor = g.attributes.normal.array, fn = new Float32Array(3 * n), ln = new Float32Array(n);
+    for (let f = 0; f < n; f++) { const a = 3 * T[3 * f], b = 3 * T[3 * f + 1], c = 3 * T[3 * f + 2], ux = P[b] - P[a], uy = P[b + 1] - P[a + 1], uz = P[b + 2] - P[a + 2], vx = P[c] - P[a], vy = P[c + 1] - P[a + 1], vz = P[c + 2] - P[a + 2]; fn[3 * f] = uy * vz - uz * vy; fn[3 * f + 1] = uz * vx - ux * vz; fn[3 * f + 2] = ux * vy - uy * vx; ln[f] = Math.hypot(fn[3 * f], fn[3 * f + 1], fn[3 * f + 2]) || 1; }
+    this.vn = new Float32Array(P.length);
+    for (let i = 0; i < 3 * n; i++) { const v = 3 * T[i], f = (i / 3) | 0, j = 3 * i; pos[j] = P[v]; pos[j + 1] = P[v + 1]; pos[j + 2] = P[v + 2]; let x = 0, y = 0, z = 0; for (const h of this.inc[T[i]]) if ((fn[3 * f] * fn[3 * h] + fn[3 * f + 1] * fn[3 * h + 1] + fn[3 * f + 2] * fn[3 * h + 2]) / ln[f] / ln[h] > 0.94) { x += fn[3 * h]; y += fn[3 * h + 1]; z += fn[3 * h + 2]; } const l = Math.hypot(x, y, z) || 1; nor[j] = x / l; nor[j + 1] = y / l; nor[j + 2] = z / l; this.vn[v] += fn[3 * f]; this.vn[v + 1] += fn[3 * f + 1]; this.vn[v + 2] += fn[3 * f + 2]; }
+    for (let v = 0; v < P.length; v += 3) { const l = Math.hypot(this.vn[v], this.vn[v + 1], this.vn[v + 2]) || 1; this.vn[v] /= l; this.vn[v + 1] /= l; this.vn[v + 2] /= l; }
+    g.attributes.position.needsUpdate = g.attributes.normal.needsUpdate = true; if (settle) g.boundsTree = new MeshBVH(g, { indirect: true });
   }
-  seg(out, a, b, lift = 0.35) { const { P } = this.m, l = lift / this.o.scale; for (const v of [a, b]) for (let d = 0; d < 3; d++) out.push(P[3 * v + d] + l * this.vn[3 * v + d]); }
-  drawSeams() {
-    const { m, o } = this, seam = [], loose = [], rim = [], tick = [];
-    for (const k of m.S) for (const l of [0.35, -0.35]) this.seg(o.loose?.has(k) ? loose : seam, ...unkey(k), l);
-    const bd = new Set(); for (const [k, L] of edgeMap(m)) if (L.length === 1) { const [a, b] = unkey(k); this.seg(rim, a, b); bd.add(a); bd.add(b); }
-    const s = o.scale, P = m.P; this.ticks = 0;
-    for (const line of seamLines(m.S, bd)) {
-      if (o.loose?.size && line.every((v, i) => !i || o.loose.has(line[i - 1] < v ? line[i - 1] * 67108864 + v : v * 67108864 + line[i - 1]))) continue;
-      const A = [0]; for (let i = 1; i < line.length; i++) A.push(A[i - 1] + dist(P, line[i - 1], line[i]) * s);
-      const L = A[A.length - 1], n = Math.round(L / 45) - 1; let j = 0;
-      for (let q = 1; q <= (L < 30 ? 0 : Math.max(1, n)); q++) {
-        const x = L * q / (Math.max(1, n) + 1); while (A[j + 1] < x) j++;
-        const a = line[j], b = line[j + 1], t = (x - A[j]) / (A[j + 1] - A[j] || 1), g = (Q) => [0, 1, 2].map((d) => Q[3 * a + d] + t * (Q[3 * b + d] - Q[3 * a + d])), p = g(P), N = g(this.vn), i0 = Math.max(0, j - 2), i1 = Math.min(line.length - 1, j + 3), u = [0, 1, 2].map((d) => P[3 * line[i1] + d] - P[3 * line[i0] + d]);
-        const w = [N[1] * u[2] - N[2] * u[1], N[2] * u[0] - N[0] * u[2], N[0] * u[1] - N[1] * u[0]], l = Math.hypot(...w) || 1, h = 4.5 / s, e = 0.7 / s;
-        for (const y of [1, -1]) for (const z of [-1, 1]) for (let d = 0; d < 3; d++) tick.push(p[d] + z * h * w[d] / l + y * e * N[d]); this.ticks++;
-      }
-    }
-    this.setLine('seam', seam); this.setLine('loose', loose); this.setLine('rim', rim); this.setLine('tick', tick);
+  // o: { scale, org, sym, pc, hi, near, show: {wire,dots,tick,tint,mat}, sel: {mode,set}, xray }
+  paint(o) {
+    this.o = o; const { cage } = this; this.g.scale.setScalar(o.scale); this.g.position.set(...o.org.map((x) => x * o.scale)); this.ghost.visible = !!o.sym; this.tw.visible = !!o.sym;
+    if (o.sym) { const s = [1, 1, 1], t = [0, 0, 0]; s[o.sym.axis] = -1; t[o.sym.axis] = 2 * o.sym.at; this.tw.matrix.makeScale(...s).setPosition(...t); this.tw.matrixWorldNeedsUpdate = true; } this.g.updateMatrixWorld(true); this.mat.visible = o.show.mat;
+    const c = this.mesh.geometry.attributes.color, base = new THREE.Color(COL.foam), acc = new THREE.Color(COL.acc), near = new THREE.Color('#8fb3a5'), t = new THREE.Color(), n = cage.T.length / 3, col = new Float32Array(3 * n), many = o.pc.list.length > 1;
+    for (let f = 0; f < n; f++) { const p = o.pc.id[f]; if (o.show.tint && many) t.copy(TC[p % TC.length]); else { t.copy(base); if (many) t.offsetHSL(0, 0, TONES[p % TONES.length]); } if (p === o.hi) t.copy(acc); else if (o.near?.has(p)) t.copy(near); if (o.sel.mode === 'f' && o.sel.set.has(f)) t.copy(acc); t.toArray(col, 3 * f); }
+    const par = this.fine.par; for (let i = 0; i < par.length; i++) { const f = 3 * par[i]; for (let j = 0; j < 3; j++) c.setXYZ(3 * i + j, col[f], col[f + 1], col[f + 2]); } c.needsUpdate = true;
+    for (const L of Object.values(this.D)) for (const d of L) d.material.depthTest = !o.xray; this.lines(); this.draw();
   }
-  path(line) { const a = []; for (let i = 1; i < line.length; i++) this.seg(a, line[i - 1], line[i], 0.6); this.setLine('hover', a); this.draw(); }
-  edges(ks) { const a = []; for (const k of ks) this.seg(a, ...unkey(k), 0.6); this.setLine('hover', a); this.draw(); }
-  axis(C) { const a = []; if (C) for (let i = 1; i < C.length; i++) a.push(...C[i - 1], ...C[i]); this.setLine('axis', a); this.draw(); }
-  points(list) { this.dots.clear(); for (const { v, color } of list) { const d = new THREE.Mesh(new THREE.SphereGeometry(3.2 / this.o.scale, 16, 12), new THREE.MeshBasicMaterial({ color })); d.position.set(this.m.P[3 * v], this.m.P[3 * v + 1], this.m.P[3 * v + 2]); this.dots.add(d); } this.draw(); }
+  seg(out, a, b, l = 0.3) { const P = this.fine.mesh.P, h = l / this.o.scale; for (const v of [a, b]) for (let d = 0; d < 3; d++) out.push(P[3 * v + d] + h * this.vn[3 * v + d]); }
+  wires(keys, l = 0.3) { const a = []; for (const k of keys) for (const q of this.wireOf.get(k) || []) { this.seg(a, ...unkey(q), l); this.seg(a, ...unkey(q), -l); } return a; }
+  // Poloha bodu kostry na povrchu (body kostry mají v jemné síti stejné číslo)
+  at(v) { const P = this.fine.mesh.P; return [P[3 * v], P[3 * v + 1], P[3 * v + 2]]; }
+  dotsOf(V) { const a = [], h = 0.5 / this.o.scale; for (const v of V) { const p = this.at(v); a.push(p[0] + h * this.vn[3 * v], p[1] + h * this.vn[3 * v + 1], p[2] + h * this.vn[3 * v + 2]); } return a; }
+  lines() {
+    const { cage: c, o } = this, E = edgeMap(c), W = [], R = [], Hh = [], ok = [], bad = []; for (const [k, L] of E) { if (c.S.has(k)) (o.pc.loose.has(k) ? bad : ok).push(k); else if (L.length === 1) R.push(k); else if (c.H.has(k)) Hh.push(k); else W.push(k); if (c.S.has(k) && c.H.has(k)) Hh.push(k); }
+    this.setLine('wire', o.show.wire ? this.wires(W, 0.2) : []); this.setLine('hard', o.show.wire ? this.wires(Hh, 0.25) : []); this.setLine('rim', this.wires(R)); this.setLine('seam', this.wires(ok, 0.35)); this.setLine('loose', this.wires(bad, 0.4)); this.setLine('esel', o.sel.mode === 'e' ? this.wires(o.sel.set, 0.6) : []);
+    const V = o.show.dots ? [...new Set(c.T)] : []; this.setDots('dots', this.dotsOf(o.sel.mode === 'v' ? V.filter((v) => !o.sel.set.has(v)) : V)); this.setDots('dsel', o.sel.mode === 'v' ? this.dotsOf(o.sel.set) : []); this.ticks();
+  }
+  ticks() {
+    const o = this.o, out = [], m = this.fine.mesh, s = o.scale, P = m.P; if (!o.show.tick) return this.setLine('tick', []);
+    const bd = new Set(); for (const [k, L] of edgeMap(m)) if (L.length === 1) for (const v of unkey(k)) bd.add(v);
+    for (const ln of seamLines(m.S, bd)) { const A = [0]; for (let i = 1; i < ln.length; i++) A.push(A[i - 1] + dist(P, ln[i - 1], ln[i]) * s); const L = A.at(-1), n = L < 30 ? 0 : Math.max(1, Math.round(L / 45) - 1); let j = 0;
+      for (let q = 1; q <= n; q++) { const x = L * q / (n + 1); while (A[j + 1] < x) j++; const a = ln[j], b = ln[j + 1], t = (x - A[j]) / (A[j + 1] - A[j] || 1), g = (Q) => [0, 1, 2].map((d) => Q[3 * a + d] + t * (Q[3 * b + d] - Q[3 * a + d])), p = g(P), N = g(this.vn), u = [0, 1, 2].map((d) => P[3 * ln[Math.min(ln.length - 1, j + 2)] + d] - P[3 * ln[Math.max(0, j - 1)] + d]), w = [N[1] * u[2] - N[2] * u[1], N[2] * u[0] - N[0] * u[2], N[0] * u[1] - N[1] * u[0]], l = Math.hypot(...w) || 1; for (const y of [1, -1]) for (const z of [-1, 1]) for (let d = 0; d < 3; d++) out.push(p[d] + z * 4 / s * w[d] / l + y * 0.6 / s * N[d]); } }
+    this.setLine('tick', out);
+  }
+  hover(h) { const k = h ? h.kind + h.id : ''; if (k === this.hk) return; this.hk = k; this.setLine('hover', h?.kind === 'e' ? this.wires([].concat(h.id), 0.6) : h?.kind === 'f' ? this.wires([0, 1, 2].map((i) => key(this.cage.T[3 * h.id + i], this.cage.T[3 * h.id + (i + 1) % 3])), 0.6) : h?.kind === 'path' ? this.wires(h.keys, 0.6) : []); this.setDots('dhov', h?.kind === 'v' ? this.dotsOf([h.id]) : h?.kind === 'path' ? this.dotsOf(h.ends) : []); this.draw(); }
+  axis(pts) { const a = []; for (let i = 1; i < (pts?.length || 0); i++) a.push(...pts[i - 1], ...pts[i]); this.setLine('axis', a); this.L.axis[1].visible = false; this.draw(); }
 
-  ndc(x, y) { const b = this.r.domElement.getBoundingClientRect(); return new THREE.Vector2((x - b.left) / b.width * 2 - 1, 1 - (y - b.top) / b.height * 2); }
+  // --- míření ---------------------------------------------------------------
+  ndc(x, y) { const b = this.cv.getBoundingClientRect(); return new THREE.Vector2((x - b.left) / b.width * 2 - 1, 1 - (y - b.top) / b.height * 2); }
+  aim(x, y) { this.ray.setFromCamera(this.ndc(x, y), this.cam); return this.ray.ray; }
+  cast() { if (!this.mesh) return null; let b = null; for (const [m, tw] of [[this.mesh, false], [this.ghost, true]]) { if (tw && !this.o.sym) continue; const h = this.ray.intersectObject(m, false)[0]; if (h && (!b || h.distance < b.distance)) b = { ...h, tw }; } return b; }
+  // Co je pod ukazatelem: ploška kostry, místo v ní a bod na povrchu
   hit(x, y) {
-    if (!this.mesh) return null; this.ray.setFromCamera(this.ndc(x, y), this.cam); this.ray.firstHitOnly = true;
-    const h = this.ray.intersectObject(this.mesh, false)[0]; if (!h) return null;
-    const p = this.g.worldToLocal(h.point.clone()); let v = -1, d = Infinity;
-    for (let i = 0; i < 3; i++) { const q = this.m.T[3 * h.faceIndex + i], e = Math.hypot(this.m.P[3 * q] - p.x, this.m.P[3 * q + 1] - p.y, this.m.P[3 * q + 2] - p.z); if (e < d) { d = e; v = q; } }
-    return { f: h.faceIndex, v, p: [p.x, p.y, p.z], distance: h.distance };
+    this.aim(x, y); const h = this.cast(); if (!h) return null; const p = this.g.worldToLocal(h.point.clone()); if (h.tw) p.setComponent(this.o.sym.axis, 2 * this.o.sym.at - p.getComponent(this.o.sym.axis));
+    const { mesh: m, par, B } = this.fine, i = 3 * h.faceIndex, V = [0, 1, 2].map((j) => new THREE.Vector3().fromArray(m.P, 3 * m.T[i + j])), w = THREE.Triangle.getBarycoord(p, ...V, new THREE.Vector3()) || new THREE.Vector3(1, 0, 0), f = par[h.faceIndex], b = [0, 1, 2].map((j) => w.x * B[3 * i + j] + w.y * B[3 * (i + 1) + j] + w.z * B[3 * (i + 2) + j]), C = this.cage;
+    return { f, tw: h.tw, q: p.toArray(), p: [0, 1, 2].map((d) => b.reduce((s, x2, j) => s + x2 * C.P[3 * C.T[3 * f + j] + d], 0)), world: h.point, d: h.distance };
   }
-  // Je bod (v souřadnicích modelu) vidět?
-  visible(p) {
-    const w = this.g.localToWorld(new THREE.Vector3(...p)), o = this.cam.position, d = w.clone().sub(o), L = d.length(); this.ray.set(o, d.divideScalar(L)); this.ray.firstHitOnly = true;
-    const h = this.ray.intersectObject(this.mesh, false)[0]; return !h || h.distance > L - 1.5;
-  }
-  // Vzdálenost protější stěny ve směru d (jednotky modelu)
-  through(p, d) {
-    const a = this.g.localToWorld(new THREE.Vector3(...p)), v = new THREE.Vector3(...d).normalize(); this.ray.set(a, v); this.ray.firstHitOnly = true;
-    const h = this.ray.intersectObject(this.mesh, false)[0]; return h ? h.distance / this.o.scale : 0;
-  }
-  toScreen(p) { const w = this.g.localToWorld(new THREE.Vector3(...p)).project(this.cam), b = this.r.domElement; return [(w.x + 1) / 2 * b.clientWidth, (1 - w.y) / 2 * b.clientHeight, w.z]; }
-  // Rovina kamerou a dvěma body na obrazovce, v souřadnicích modelu: [nx,ny,nz,d]
-  planeThrough(a, b) {
-    const un = (q) => { const n = this.ndc(...q); return new THREE.Vector3(n.x, n.y, 0.5).unproject(this.cam); }, o = this.cam.position.clone();
-    const I = this.g.matrixWorld.clone().invert(), [A, B, O] = [un(a), un(b), o].map((v) => v.applyMatrix4(I)), n = A.sub(O).cross(B.sub(O)).normalize(); return [n.x, n.y, n.z, -n.dot(O)];
-  }
-  fit(dir = null) {
-    if (!this.box) return; const s = this.o.scale, w = new THREE.Box3().setFromObject(this.mesh); if (this.ghost.visible) w.union(new THREE.Box3().setFromObject(this.ghost)); if (this.head?.visible) w.union(new THREE.Box3().setFromObject(this.head));
-    const c = w.getCenter(new THREE.Vector3()), R = w.getSize(new THREE.Vector3()).length() / 2, a = Math.min(1, this.cam.aspect), D = R / Math.sin(this.cam.fov * Math.PI / 360) / a * 0.92;
-    const d = dir ? new THREE.Vector3(...dir) : this.cam.position.clone().sub(this.ctl.target); d.normalize(); this.ctl.target.copy(c); this.cam.position.copy(c).addScaledVector(d, D); this.cam.near = D / 50; this.cam.far = D * 12; this.cam.updateProjectionMatrix(); this.ctl.update(); this.draw();
-  }
-  // Snímek pro úvodní list střihu, s čísly dílů
+  world(p, tw = false) { const v = new THREE.Vector3(...p); if (tw) v.setComponent(this.o.sym.axis, 2 * this.o.sym.at - v.getComponent(this.o.sym.axis)); return this.g.localToWorld(v); }
+  visible(p, tw = false, slack = 2.2) { const w = this.world(p, tw), o = this.cam.position, d = w.clone().sub(o), L = d.length(); this.ray.set(o, d.divideScalar(L)); const h = this.cast(); return !h || h.distance > L - slack; }
+  scr(p, tw = false) { const w = this.world(p, tw).project(this.cam), b = this.cv.getBoundingClientRect(); return [(w.x + 1) / 2 * b.width + b.left, (1 - w.y) / 2 * b.height + b.top, w.z]; }
+  sides() { return this.o.sym ? [false, true] : [false]; }
+  pickV(x, y, R = 14) { let b = null; const L = []; for (const v of new Set(this.cage.T)) for (const tw of this.sides()) { const [X, Y, z] = this.scr(this.at(v), tw), e = Math.hypot(X - x, Y - y); if (z < 1 && e < R) L.push([e, v, tw]); } L.sort((a, c) => a[0] - c[0]); for (const [, v, tw] of L) if (this.o.xray || this.visible(this.at(v), tw)) { b = { kind: 'v', id: v, tw }; break; } return b; }
+  pickE(x, y, R = 11) { const L = []; for (const k of edgeMap(this.cage).keys()) { const [a, b] = unkey(k), A = this.at(a), B = this.at(b); for (const tw of this.sides()) { const p = this.scr(A, tw), q = this.scr(B, tw); if (p[2] > 1 || q[2] > 1) continue; const ux = q[0] - p[0], uy = q[1] - p[1], t = Math.max(0.08, Math.min(0.92, ((x - p[0]) * ux + (y - p[1]) * uy) / (ux * ux + uy * uy || 1))), e = Math.hypot(p[0] + t * ux - x, p[1] + t * uy - y); if (e < R) L.push([e, k, tw, A.map((c, d) => c + t * (B[d] - c))]); } } L.sort((a, c) => a[0] - c[0]); for (const [, k, tw, p] of L) if (this.o.xray || this.visible(p, tw, 6)) return { kind: 'e', id: k, tw, p }; return null; }
+  planeThrough(a, b) { const un = (q) => { const n = this.ndc(...q); return new THREE.Vector3(n.x, n.y, 0.5).unproject(this.cam); }, I = this.g.matrixWorld.clone().invert(), [A, B, O] = [un(a), un(b), this.cam.position.clone()].map((v) => v.applyMatrix4(I)), n = A.sub(O).cross(B.sub(O)).normalize(); return [n.x, n.y, n.z, -n.dot(O)]; }
+  // Posun v rovině obrazovky z bodu start (svět) na místo ukazatele, v souřadnicích kostry
+  slide(start, x, y) { const n = this.cam.getWorldDirection(new THREE.Vector3()), pl = new THREE.Plane().setFromNormalAndCoplanarPoint(n, start), p = this.aim(x, y).intersectPlane(pl, new THREE.Vector3()); return p ? p.sub(start).divideScalar(this.o.scale).toArray() : [0, 0, 0]; }
+  // Posun po přímce: start (svět) + t·dir
+  along(start, dir, x, y) { const r = this.aim(x, y), d = dir.clone().normalize(), w = start.clone().sub(r.origin), b = d.dot(r.direction), q = 1 - b * b; return q < 1e-4 ? 0 : (b * r.direction.dot(w) - d.dot(w)) / q / this.o.scale; }
+  look(p) { return this.g.worldToLocal(this.cam.position.clone()).sub(new THREE.Vector3(...p)).negate().normalize().toArray(); }
+
+  bounds() { const w = new THREE.Box3(), P = this.fine.mesh.P, v = new THREE.Vector3(); for (let i = 0; i < P.length; i += 3) for (const tw of this.sides()) { v.set(P[i], P[i + 1], P[i + 2]); if (tw) v.setComponent(this.o.sym.axis, 2 * this.o.sym.at - v.getComponent(this.o.sym.axis)); w.expandByPoint(this.g.localToWorld(v)); } if (this.head?.visible) w.union(new THREE.Box3().setFromObject(this.head)); return w; }
+  fit(dir = null, box = null, pad = 0.96) { if (!this.mesh) return; const w = box || this.bounds(), c = w.getCenter(new THREE.Vector3()), R = Math.max(12, w.getSize(new THREE.Vector3()).length() / 2), D = R / Math.sin(this.cam.fov * Math.PI / 360) / Math.min(1, this.cam.aspect) * pad, d = dir ? new THREE.Vector3(...dir) : this.cam.position.clone().sub(this.ctl.target); d.normalize(); this.ctl.target.copy(c); this.cam.position.copy(c).addScaledVector(d, D); this.cam.near = D / 60; this.cam.far = D * 14; this.cam.updateProjectionMatrix(); this.ctl.update(); this.draw(); }
+  zoom(f) { this.cam.position.sub(this.ctl.target).multiplyScalar(1 / f).add(this.ctl.target); this.ctl.update(); this.draw(); }
+  focus(pts) { const b = new THREE.Box3(); for (const p of pts) b.expandByPoint(this.world(p)); this.fit(null, b, 1.8); }
+  gizmo(mode, p) { if (!mode || !p) { this.tc.detach(); this.tc.enabled = false; return this.draw(); } this.piv.position.copy(this.world(p)); this.piv.rotation.set(0, 0, 0); this.piv.scale.set(1, 1, 1); this.piv.updateMatrixWorld(); this.tc.setMode(mode); this.tc.enabled = true; this.tc.attach(this.piv); this.draw(); }
+
   shot(dir, w, h, tags) {
-    const keep = { p: this.cam.position.clone(), t: this.ctl.target.clone(), a: this.cam.aspect, n: this.cam.near, f: this.cam.far, s: this.r.getPixelRatio() }, bg = this.r.getClearColor(new THREE.Color()).getHex(), hide = [this.mat, this.L.axis, this.head].filter((x) => x?.visible);
-    hide.forEach((x) => { x.visible = false; }); this.r.setPixelRatio(1); this.r.setSize(w, h, false); this.r.setClearColor('#ffffff'); this.cam.aspect = w / h; for (const l of Object.values(this.L)) { l.material.resolution.set(w, h); l.material.linewidth *= 2; }
-    this.fit(dir); cancelAnimationFrame(this.q); this.q = 0; this.cam.updateMatrixWorld(true); this.r.render(this.s, this.cam);
-    const c = document.createElement('canvas'); c.width = w; c.height = h; const x = c.getContext('2d'); x.drawImage(this.r.domElement, 0, 0);
-    const R = Math.round(w / 46); x.font = `600 ${R}px Signika`; x.textAlign = 'center'; x.textBaseline = 'middle'; for (const t of tags) { const q = this.g.localToWorld(new THREE.Vector3(...t.p)).project(this.cam), X = (q.x + 1) / 2 * w, Y = (1 - q.y) / 2 * h; if (!this.visible(t.p)) continue; x.beginPath(); x.arc(X, Y, R * 1.05, 0, 7); x.fillStyle = '#111'; x.fill(); x.strokeStyle = '#fff'; x.lineWidth = R / 9; x.stroke(); x.fillStyle = '#fff'; x.fillText(t.t, X, Y + R * 0.06); }
-    for (const l of Object.values(this.L)) l.material.linewidth /= 2; hide.forEach((x2) => { x2.visible = true; }); this.r.setClearColor(bg); this.r.setPixelRatio(keep.s); this.cam.position.copy(keep.p); this.ctl.target.copy(keep.t); this.cam.near = keep.n; this.cam.far = keep.f; this.ctl.update(); this.resize();
-    const b = atob(c.toDataURL('image/jpeg', 0.9).split(',')[1]); return { jpeg: Uint8Array.from(b, (z) => z.charCodeAt(0)), pw: w, ph: h };
+    const keep = { p: this.cam.position.clone(), t: this.ctl.target.clone(), n: this.cam.near, f: this.cam.far, s: this.r.getPixelRatio() }, hide = [this.mat, this.head, this.tc.getHelper(), ...Object.values(this.D).flat(), ...['wire', 'hard', 'esel', 'hover', 'axis'].flatMap((n) => this.L[n])].filter((x) => x?.visible); hide.forEach((x) => { x.visible = false; });
+    this.r.setPixelRatio(1); this.r.setSize(w, h, false); this.r.setClearColor('#ffffff'); this.cam.clearViewOffset(); this.cam.aspect = w / h; for (const [l] of Object.values(this.L)) { l.material.resolution.set(w, h); l.material.linewidth *= 2; } this.fit(dir); cancelAnimationFrame(this.q); this.q = 0; this.cam.updateMatrixWorld(true); this.r.render(this.s, this.cam);
+    const c = document.createElement('canvas'); c.width = w; c.height = h; const x = c.getContext('2d'); x.drawImage(this.cv, 0, 0); const R = Math.round(w / 46), b = this.cv.getBoundingClientRect(); x.font = `600 ${R}px Figtree`; x.textAlign = 'center'; x.textBaseline = 'middle';
+    for (const t of tags) { if (!this.visible(t.p, t.tw)) continue; const q = this.world(t.p, t.tw).project(this.cam), X = (q.x + 1) / 2 * w, Y = (1 - q.y) / 2 * h; x.beginPath(); x.arc(X, Y, R * 1.05, 0, 7); x.fillStyle = '#26221d'; x.fill(); x.strokeStyle = '#fff'; x.lineWidth = R / 9; x.stroke(); x.fillStyle = '#fff'; x.fillText(t.t, X, Y + R * 0.06); } void b;
+    for (const [l] of Object.values(this.L)) l.material.linewidth /= 2; hide.forEach((z) => { z.visible = true; }); this.r.setClearColor(COL.mat); this.r.setPixelRatio(keep.s); this.cam.position.copy(keep.p); this.ctl.target.copy(keep.t); this.cam.near = keep.n; this.cam.far = keep.f; this.ctl.update(); this.resize();
+    return { jpeg: Uint8Array.from(atob(c.toDataURL('image/jpeg', 0.9).split(',')[1]), (z) => z.charCodeAt(0)), pw: w, ph: h };
   }
-  setHead(h) {
-    if (!h) { if (this.head) this.head.visible = false; return this.draw(); }
-    if (!this.head) { this.head = new THREE.Mesh(headGeometry(), new THREE.MeshStandardMaterial({ color: '#d9c6b4', roughness: 0.9, transparent: true, opacity: 0.78 })); this.s.add(this.head); }
-    this.head.visible = true; this.head.scale.setScalar(h.circ / 570); this.head.position.set(h.x, h.y, h.z).add(this.g.position); this.draw();
-  }
+  setHead(h) { if (!h) { if (this.head) this.head.visible = false; return; } if (!this.head) { this.head = new THREE.Mesh(headGeometry(), new THREE.MeshStandardMaterial({ color: '#e2c9b2', roughness: 0.9, transparent: true, opacity: 0.8 })); this.s.add(this.head); } this.head.visible = true; this.head.scale.setScalar(h.circ / 570); this.head.position.set(h.x, h.y, h.z).add(this.g.position); }
 }
 
 // Zjednodušená hlava pro obvod 57 cm: šířka 158, délka 200, výška 225 mm, střed mezi očima a uchem

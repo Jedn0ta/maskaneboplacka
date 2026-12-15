@@ -1,5 +1,5 @@
 // Režim Roh: najde osu od základny ke špičce a povede po ní švy jako pruhy.
-import { edgeMap, unkey, key, faceData, dist, cutByField, dijkstra, pathGraph, pathTo, addPath, boundaryLoops, keepFaces, relaxSeams, pieces, mergeTiny, cloneMesh } from './mesh.js';
+import { edgeMap, unkey, key, faceData, dist, cutByField, dijkstra, pathGraph, pathTo, addPath, boundaryLoops, keepFaces, relaxSeams, pieces, mergeTiny, cloneMesh, makeMesh, orient } from './mesh.js';
 
 const sub = (a, b) => [a[0] - b[0], a[1] - b[1], a[2] - b[2]], dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
 const cross = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
@@ -139,9 +139,40 @@ export function hornStrips(ax, { strips = 4, turn = 0, cross: nc = 0, caps = fal
     m = cutByField(m, h.map((x) => x - c), { attrs: [h] }); const low = s < ax.len / 2;
     for (const k of [...m.S]) if (!m.line.has(k)) { const [a, b] = unkey(k), x = (h[a] + h[b]) / 2; if (low ? x < c : x > c) m.S.delete(k); }
   }
-  m = { P: m.P, T: m.T, S: m.S, sel: m.sel };
+  m = { P: m.P, T: m.T, S: m.S, H: m.H, sel: m.sel };
   mergeTiny(m, 0.004);
   for (const k of pieces(m).dangling) m.S.delete(k);
   relaxSeams(m, 6, project);
   return m;
+}
+
+// Kostra rohu nebo koule: pravidelná síť prstenců kolem osy, švy vedou po sloupcích.
+export function hornCage(ax, { strips = 4, turn = 0, cross: nc = 0, caps = false, rings = 14, per = 0 } = {}) {
+  const { m, h } = ax, around = strips * (per || Math.max(1, Math.round(12 / strips))), step = around / strips, L = ax.len;
+  const hAt = (s) => { let i = 0; while (i < ax.S.length - 2 && ax.S[i + 1] < s) i++; return ax.H[i] + (s - ax.S[i]) / (ax.S[i + 1] - ax.S[i] || 1) * (ax.H[i + 1] - ax.H[i]); };
+  // úrovně: rovnoměrně, místa řezů a koleček se trefí přesně
+  const need = []; for (let k = 1; k <= nc; k++) need.push(L * k / (nc + 1) * (nc === 1 ? 1.05 : 1)); const cap = ax.round && caps ? [L * 0.06, L * 0.94] : []; need.push(...cap);
+  const lev = []; for (let i = ax.round ? 1 : 0; i < rings; i++) lev.push(L * i / rings); if (!ax.round) lev[0] = 0;
+  for (const s of need) { let b = 0; for (let i = 0; i < lev.length; i++) if (Math.abs(lev[i] - s) < Math.abs(lev[b] - s)) b = i; if (Math.abs(lev[b] - s) < L / rings * 0.75 && b) lev[b] = s; else lev.push(s); } lev.sort((a, b) => a - b);
+  const loop = ax.round ? [] : boundaryLoops(m).filter((l) => h[l.v[0]] < 1e-9)[0].v;
+  const P = [], ringIdx = [], ang = (p, f) => { const d = sub(p, f.c); return Math.atan2(dot(d, f.b), dot(d, f.n)); };
+  for (const s of lev) {
+    const c = hAt(s), f = frameAt(ax, c), seg = [];
+    if (s === 0) for (let i = 1; i < loop.length; i++) seg.push([at(m.P, loop[i - 1]), at(m.P, loop[i])]);
+    else for (let t = 0; t < m.T.length / 3; t++) { const q = []; for (let i = 0; i < 3; i++) { const a = m.T[3 * t + i], b = m.T[3 * t + (i + 1) % 3]; if ((h[a] - c) * (h[b] - c) < 0) { const u = (c - h[a]) / (h[b] - h[a]); q.push([0, 1, 2].map((d) => m.P[3 * a + d] + u * (m.P[3 * b + d] - m.P[3 * a + d]))); } } if (q.length === 2) seg.push(q); }
+    const A = seg.map(([a, b]) => [ang(a, f), ang(b, f)]), row = [];
+    for (let j = 0; j < around; j++) {
+      const p = turn * Math.PI / 180 + 2 * Math.PI * j / around; let best = null, br = -1, near = null, nd = 9;
+      seg.forEach(([a, b], i) => { const x = Math.atan2(Math.sin(A[i][0] - p), Math.cos(A[i][0] - p)), y = Math.atan2(Math.sin(A[i][1] - p), Math.cos(A[i][1] - p)); if (Math.abs(x) < nd) { nd = Math.abs(x); near = a; } if (x * y <= 0 && Math.abs(x - y) < Math.PI) { const u = x === y ? 0 : x / (x - y), q = a.map((v, d) => v + u * (b[d] - v)), r = Math.hypot(...sub(q, f.c)); if (r > br) { br = r; best = q; } } });
+      row.push(P.length / 3); P.push(...(best || near));
+    }
+    ringIdx.push(row);
+  }
+  const tip = P.length / 3; P.push(...at(m.P, ax.tip)); let bot = -1; if (ax.round) { bot = P.length / 3; P.push(...at(m.P, ax.base)); }
+  const T = [], S = [], N = ringIdx.length, D = (a, b) => Math.hypot(P[3 * a] - P[3 * b], P[3 * a + 1] - P[3 * b + 1], P[3 * a + 2] - P[3 * b + 2]);
+  for (let i = 0; i + 1 < N; i++) for (let j = 0; j < around; j++) { const a = ringIdx[i][j], b = ringIdx[i][(j + 1) % around], c = ringIdx[i + 1][j], d = ringIdx[i + 1][(j + 1) % around]; if (D(a, d) < D(b, c)) T.push(a, b, d, a, d, c); else T.push(a, b, c, b, d, c); }
+  for (let j = 0; j < around; j++) { T.push(ringIdx[N - 1][j], ringIdx[N - 1][(j + 1) % around], tip); if (bot >= 0) T.push(bot, ringIdx[0][(j + 1) % around], ringIdx[0][j]); }
+  const lo = cap.length ? lev.indexOf(cap[0]) : -1, hi = cap.length ? lev.indexOf(cap[1]) : N; const ring = (i) => { for (let j = 0; j < around; j++) S.push(key(ringIdx[i][j], ringIdx[i][(j + 1) % around])); };
+  for (let j = 0; j < around; j += step) { for (let i = Math.max(0, lo); i + 1 < N && i < hi; i++) S.push(key(ringIdx[i][j], ringIdx[i + 1][j])); if (hi >= N) S.push(key(ringIdx[N - 1][j], tip)); if (bot >= 0 && lo < 0) S.push(key(ringIdx[0][j], bot)); }
+  for (const s of need) ring(lev.indexOf(s)); const r = orient(makeMesh(P, T)); for (const k of S) r.S.add(k); return r;
 }
