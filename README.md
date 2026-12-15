@@ -2,7 +2,7 @@
 
 Webová aplikace, která z 3D modelu připraví díly na masku nebo cosplay doplněk z EVA pěny. Celá je v jednom souboru `dist/index.html`, stačí ho nahrát na web. Model se zpracuje v prohlížeči a nikam se neposílá.
 
-## Co umí (verze 0.3.0)
+## Co umí (verze 0.3.1)
 
 Studio má nahoře nabídky a hlavní lištu, vlevo nástroje, vpravo panely. Panely jdou odepnout, sbalit, zavřít a rozložení si stránka pamatuje.
 
