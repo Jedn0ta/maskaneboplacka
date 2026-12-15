@@ -86,7 +86,7 @@ function trace(m, start, tp, note, round) {
   let t = -1;
   if (tp) t = nearest(tp); else { let b = -1; for (let v = 0; v < geo.length; v++) if (geo[v] < Infinity && geo[v] > b) { b = geo[v]; t = v; } }
   const len = geo[t];
-  if (!(len > loop.len * 0.12)) throw new Error('Tvar je na režim Roh moc plochý. Použij kreslení švů.');
+  if (!(len > loop.len * 0.12)) throw new Error('Tvar je na režim Roh moc plochý. Nakresli spoje ručně.');
   const tipD = dijkstra(nb, [t]).D, zero = [], one = [];
   for (let v = 0; v < geo.length; v++) if (tipD[v] <= len * 0.03 || v === t) one.push(v);
   for (const v of loop.v) zero.push(v);
