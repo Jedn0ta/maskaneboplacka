@@ -98,6 +98,17 @@ function selfCross(P) {
   return false;
 }
 
+// Délky obou stran švu a místa značek na nich
+function sides(c) { for (const sd of c.side) { const A = [0]; for (let i = 1; i < c.v.length; i++) A.push(A[i - 1] + Math.hypot(sd.pt[i][0] - sd.pt[i - 1][0], sd.pt[i][1] - sd.pt[i - 1][1])); sd.A = A; sd.mark = c.marks.map((x) => { let j = 0; while (j < c.A.length - 2 && c.A[j + 1] < x) j++; const t = (x - c.A[j]) / (c.A[j + 1] - c.A[j] || 1); return A[j] + t * (A[j + 1] - A[j]); }); } }
+function compare({ pieces: out, chains }) { for (const p of out) p.gap = 0; for (const c of chains) if (c.ok) c.seg.forEach((z, i) => { const [A, B] = c.side.map((sd) => sd.mark[i + 1] - sd.mark[i]); z.diff = B - A; z.rel = Math.abs(z.diff) / Math.max(1, Math.min(A, B)); for (const sd of c.side) out[sd.piece].gap = Math.max(out[sd.piece].gap, Math.abs(z.diff)); }); }
+
+// Ruční posuny bodů obrysu. D: díl → [[smyčka, bod, dx, dy], …]; volá se pokaždé nad původním tvarem
+export function reshape(res, D) {
+  const area = (p) => Math.abs(p.loops.reduce((s, L, n) => { const a = Math.abs(L.reduce((z, e, i) => { const w = L[(i + 1) % L.length].p; return z + e.p[0] * w[1] - e.p[1] * w[0]; }, 0)) / 2; return n ? s - a : a; }, 0));
+  for (const p of res.pieces) { if (!p.loops.length) continue; if (p.area0 === undefined) { for (const L of p.loops) for (const e of L) e.p0 = [...e.p]; p.area0 = p.area; p.flat0 = area(p); } for (const L of p.loops) for (const e of L) { e.p[0] = e.p0[0]; e.p[1] = e.p0[1]; } for (const [l, i, x, y] of D.get(p.id) || []) { const e = p.loops[l]?.[i]; if (e) { e.p[0] += x; e.p[1] += y; } } p.area = p.area0 + area(p) - p.flat0; p.cross = selfCross(p.loops[0].map((e) => e.p)); }
+  for (const c of res.chains) if (c.ok) sides(c); compare(res); return res;
+}
+
 // o: { scale, foam, bend, sym, order, step }
 export function layFlat(m, o) {
   const { P, T } = m, info = pieces(m), E = edgeMap(m), vf = vertexFaces(m), nf = T.length / 3, s = o.scale, step = o.step || 45;
@@ -129,7 +140,7 @@ export function layFlat(m, o) {
 
   const out = info.info.map((p) => ({ id: p.id, area: p.area * s * s, chi: p.chi, loops: [], problem: p.chi === 2 ? 'closed' : '' })), byP = out.map(() => []);
   for (let f = 0; f < nf; f++) byP[info.id[f]].push(f);
-  const U = new Float64Array(2 * src.length), mirror = (v) => o.sym && Math.abs(P[3 * v + o.sym.axis] - o.sym.at) * s < 0.5;
+  const U = new Float64Array(2 * src.length), pts = new Map(), ptOf = (k) => pts.get(k) || pts.set(k, [U[2 * k], U[2 * k + 1]]).get(k), mirror = (v) => o.sym && Math.abs(P[3 * v + o.sym.axis] - o.sym.at) * s < 0.5;
   // řetězce švů se společnými značkami
   const bd = new Set(); for (const [k, L] of E) if (L.length === 1) { const [a, b] = unkey(k); bd.add(a); bd.add(b); }
   const chains = seamLines(m.S, bd).map((v, id) => { const A = [0]; for (let i = 1; i < v.length; i++) A.push(A[i - 1] + s * Math.hypot(...[0, 1, 2].map((d) => P[3 * v[i] + d] - P[3 * v[i - 1] + d]))); return { id, v, A, len: A[A.length - 1], side: [null, null] }; });
@@ -146,24 +157,23 @@ export function layFlat(m, o) {
     const q = [...r.s].map((v, i) => [v, r.area[i]]).sort((a, b) => a[0] - b[0]), tot = r.area.reduce((a, b) => a + b, 0); let c = 0; p.stretch = 0; for (const [v, a] of q) { c += a; p.stretch = v; if (c > tot * 0.95) break; } p.flips = r.flips;
     // obrys: hrany bez sousední plošky uvnitř dílu
     const next = new Map(); for (const f of F) for (let i = 0; i < 3; i++) { const j = (i + 1) % 3, a = T[3 * f + i], b = T[3 * f + j], k = key(a, b); if (!wall.has(k) && E.get(k).length > 1) continue; const g = E.get(k).filter((h) => h !== f); next.set(cv[3 * f + i], { to: cv[3 * f + j], k, f, nb: m.S.has(k) && g.length ? info.id[g[0]] : mirror(a) && mirror(b) ? -2 : -1 }); }
-    while (next.size) { const s0 = next.keys().next().value, L = []; let v = s0; while (next.has(v)) { const e = next.get(v); next.delete(v); L.push({ v, ...e, p: [U[2 * v], U[2 * v + 1]] }); v = e.to; } p.loops.push(L); }
+    while (next.size) { const s0 = next.keys().next().value, L = []; let v = s0; while (next.has(v)) { const e = next.get(v); next.delete(v); L.push({ v, sv: src[v], ...e, p: ptOf(v) }); v = e.to; } p.loops.push(L); }
     const A2 = (L) => Math.abs(L.reduce((z, e, i) => { const w = L[(i + 1) % L.length].p; return z + e.p[0] * w[1] - e.p[1] * w[0]; }, 0)); p.loops.sort((a, b) => A2(b) - A2(a));
     p.cross = selfCross(p.loops[0].map((e) => e.p));
-    for (const L of p.loops) for (const e of L) { const w = where.get(e.k); if (!w) continue; const [ch, i] = w, dir = src[e.v] === ch.v[i] ? 0 : 1; const sd = ch.side[dir] || (ch.side[dir] = { piece: p.id, pt: [], n: [], mid: [] }); const a = dir ? i + 1 : i, b = dir ? i : i + 1; sd.pt[a] = e.p; sd.pt[b] = [U[2 * e.to], U[2 * e.to + 1]]; sd.n[a] = [0, 1, 2].map((d) => Nb[3 * e.v + d]); sd.n[b] = [0, 1, 2].map((d) => Nb[3 * e.to + d]); sd.mid[Math.min(a, b)] = [0, 1, 2].map((d) => (P[3 * T[3 * e.f] + d] + P[3 * T[3 * e.f + 1] + d] + P[3 * T[3 * e.f + 2] + d]) / 3); }
+    for (const L of p.loops) for (const e of L) { const w = where.get(e.k); if (!w) continue; const [ch, i] = w, dir = src[e.v] === ch.v[i] ? 0 : 1; const sd = ch.side[dir] || (ch.side[dir] = { piece: p.id, pt: [], n: [], mid: [] }); const a = dir ? i + 1 : i, b = dir ? i : i + 1; sd.pt[a] = e.p; sd.pt[b] = ptOf(e.to); sd.n[a] = [0, 1, 2].map((d) => Nb[3 * e.v + d]); sd.n[b] = [0, 1, 2].map((d) => Nb[3 * e.to + d]); sd.mid[Math.min(a, b)] = [0, 1, 2].map((d) => (P[3 * T[3 * e.f] + d] + P[3 * T[3 * e.f + 1] + d] + P[3 * T[3 * e.f + 2] + d]) / 3); }
   }
   // značky, délky a úhly
   for (const c of chains) {
     if (c.mid) { const i = c.side[0] ? 0 : 1, q = c.side[i], fl = (x, d) => (d === o.sym.axis ? -x : x); if (q) c.side[1 - i] = { piece: q.piece, twin: true, pt: q.pt, n: q.n.map((x) => x.map(fl)), mid: q.mid.map((x) => x.map((y, d) => (d === o.sym.axis ? 2 * o.sym.at - y : y))) }; }
     const [a, b] = c.side; if (!a || !b) continue; c.ok = true;
     const n = c.len < 30 ? 0 : Math.max(1, Math.round(c.len / step) - 1), cut = [0, ...Array.from({ length: n }, (_, i) => c.len * (i + 1) / (n + 1)), c.len];
-    c.marks = cut; const B = [a, b].map((sd) => { const A = [0]; for (let i = 1; i < c.v.length; i++) A.push(A[i - 1] + Math.hypot(sd.pt[i][0] - sd.pt[i - 1][0], sd.pt[i][1] - sd.pt[i - 1][1])); sd.A = A; const f = (x) => { let j = 0; while (j < c.A.length - 2 && c.A[j + 1] < x) j++; const t = (x - c.A[j]) / (c.A[j + 1] - c.A[j] || 1); return A[j] + t * (A[j + 1] - A[j]); }; sd.mark = cut.map(f); return A; });
+    c.marks = cut; sides(c);
     const ang = c.v.map((v, i) => { const d = acos(a.n[i][0] * b.n[i][0] + a.n[i][1] * b.n[i][1] + a.n[i][2] * b.n[i][2]) * 180 / Math.PI, j = Math.min(i, a.mid.length - 1), q = a.mid[j], w = c.v[j]; return (b.n[i][0] * (q[0] - P[3 * w]) + b.n[i][1] * (q[1] - P[3 * w + 1]) + b.n[i][2] * (q[2] - P[3 * w + 2]) < 0 ? 1 : -1) * d; });
-    c.seg = cut.slice(1).map((x1, i) => { const x0 = cut[i]; let w = 0, z = 0; for (let j = 1; j < c.A.length; j++) { const l = Math.min(x1, c.A[j]) - Math.max(x0, c.A[j - 1]); if (l > 0) { w += l; z += l * (ang[j] + ang[j - 1]) / 2; } } const A = a.mark[i + 1] - a.mark[i], Bl = b.mark[i + 1] - b.mark[i]; return { a: x0, b: x1, angle: w ? z / w : 0, diff: Bl - A, rel: Math.abs(Bl - A) / Math.max(1, Math.min(A, Bl)) }; });
+    c.seg = cut.slice(1).map((x1, i) => { const x0 = cut[i]; let w = 0, z = 0; for (let j = 1; j < c.A.length; j++) { const l = Math.min(x1, c.A[j]) - Math.max(x0, c.A[j - 1]); if (l > 0) { w += l; z += l * (ang[j] + ang[j - 1]) / 2; } } return { a: x0, b: x1, angle: w ? z / w : 0, diff: 0, rel: 0 }; });
   }
   // drobné kolísání úhlu podél švu by jen mátlo: skoro stejné úseky dostanou společný průměr
   for (const c of chains) if (c.ok) for (let i = 0; i < c.seg.length;) { let j = i, lo = c.seg[i].angle, hi = lo; while (j + 1 < c.seg.length) { const a = c.seg[j + 1].angle; if (Math.max(hi, a) - Math.min(lo, a) > 14) break; hi = Math.max(hi, a); lo = Math.min(lo, a); j++; } const L = c.seg.slice(i, j + 1), m2 = L.reduce((s2, z) => s2 + z.angle * (z.b - z.a), 0) / L.reduce((s2, z) => s2 + z.b - z.a, 0); for (const z of L) z.angle = m2; i = j + 1; }
   // dva díly se můžou potkat na víc místech: pak se hrany rozliší písmenem
   const pair = new Map(); for (const c of chains) if (c.ok && !c.mid) { const k = [c.side[0].piece, c.side[1].piece].sort((x, y) => x - y).join(); (pair.get(k) || pair.set(k, []).get(k)).push(c); } for (const L of pair.values()) if (L.length > 1) L.forEach((c, i) => { c.letter = String.fromCharCode(97 + i % 26); });
-  for (const p of out) { p.gap = 0; p.ease = 0; } for (const c of chains) if (c.ok) for (const z of c.seg) for (const sd of c.side) out[sd.piece].gap = Math.max(out[sd.piece].gap, Math.abs(z.diff));
-  return { pieces: out, chains, where };
+  const res = { pieces: out, chains, where, cv, U }; compare(res); return res;
 }

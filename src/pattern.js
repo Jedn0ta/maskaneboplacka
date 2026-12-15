@@ -81,5 +81,5 @@ export function drawPiece(flat, p, angle, o) {
   if (twice) out.push(text('1× takhle, 1× zrcadlově', ...tw, 2));
   const cut = { d: loops.flatMap((L) => L.map((q, i) => [i ? 'L' : 'M', q[0], q[1]]).concat([['Z']])), s: '#000', w: 0.4, o: 'rez' };
   const prims = [cut, ...out].map((q) => shift(q, -x0, -y0));
-  return { prims, cut: prims[0], w: x1 - x0, h: y1 - y0, lost };
+  return { prims, cut: prims[0], x0, y0, w: x1 - x0, h: y1 - y0, lost };
 }

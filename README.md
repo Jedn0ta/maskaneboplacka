@@ -2,18 +2,27 @@
 
 Webová aplikace, která z 3D modelu připraví díly na masku nebo cosplay doplněk z EVA pěny. Celá je v jednom souboru `dist/index.html`, stačí ho nahrát na web. Model se zpracuje v prohlížeči a nikam se neposílá.
 
-## Co umí (verze 0.3.1)
+## Co umí (verze 0.4.0)
 
-Studio má nahoře nabídky a hlavní lištu, vlevo nástroje, vpravo panely. Panely jdou odepnout, sbalit, zavřít a rozložení si stránka pamatuje.
+Studio má dvě pracovní plochy a přepíná se mezi nimi nahoře. **Maska** je model v prostoru, **Placka** jsou díly položené na řezací podložce. Jdou zobrazit i vedle sebe, nástroje pak patří té ploše, na kterou se kliklo naposled.
 
-- **Kostra modelu:** nahraný OBJ, STL nebo GLB se převede na síť o stovkách trojúhelníků, se kterou se dál pracuje. Oblost mezi body se nastavuje posuvníkem.
-- **Úpravy bodů:** výběr bodů, hran, plošek a dílů, posun tažením i číslem, otočení, měřítko, měkký dosah, přidání, sloučení a smazání bodů, překlopení hran, vytažení okraje, štětce na uhlazení a vytažení, nůž, rovný řez, laso, měření
+**Maska (model)**
+
+- **Kostra:** nahraný OBJ, STL nebo GLB se převede na síť o stovkách trojúhelníků. Oblost mezi body se nastavuje posuvníkem.
+- **Úpravy bodů:** výběr bodů, hran, plošek a dílů, posun tažením i číslem, otočení, měřítko, měkký dosah, přidání, sloučení a smazání bodů, překlopení hran, vytažení okraje, štětce, nůž, rovný řez, laso, měření
 - **Souměrnost:** upravuje se jedna půlka, druhá se zrcadlí
 - **Švy:** automatický návrh, kreslení kliknutím i tažením, díl z vybraných plošek, srovnání bodů podél švů, pruhy pro rohy a koule
 - **Velikost:** podle obvodu hlavy, tloušťky pěny a vůle, nebo podle rozměru v cm
-- **Střih:** přepočítává se při práci ve vedlejším vlákně; sousedé, lícovací značky, úkosy, rozdíly délek hran v mm
+
+**Placka (střih)**
+
+- **Rozložení:** díly se rozloží samy, pak jdou posouvat a otáčet. Ruční rozložení vydrží i úpravy modelu, přesune se jen to, co se už nevejde. Překryv se hlásí a netiskne.
+- **Obrys:** body obrysu jdou posunout nebo přidat. Na švu se zároveň upraví i sousední díl, aby hrany dál seděly (dá se vypnout). Úprava obrysu mění jen střih, ne 3D model.
+- **Rozstřižení:** čára přes díl udělá šev i na modelu, čára končící uvnitř dílu zástřih
+- **Značení:** sousedé, lícovací značky, úkosy, rozdíly délek hran v mm
 - **Výstup:** PDF v měřítku 1:1 na A4, A3 nebo US Letter s úvodním listem, SVG s vrstvami, upravený model jako OBJ
-- **Projekt:** uložení a otevření souboru `.placka` (ze souborů verze 0.2 převede tvar, švy je potřeba rozvrhnout znovu), zpět a vpřed
+
+**Projekt:** uložení a otevření souboru `.placka` i s ručním rozložením (ze souborů verze 0.2 převede tvar, švy je potřeba rozvrhnout znovu), zpět a vpřed. Panely jdou odepnout, sbalit, zavřít a rozložení si stránka pamatuje.
 
 ## Jak se to počítá
 
@@ -47,7 +56,9 @@ npm run build
 | `src/flat.js` | rozložení do roviny, značky, úhly, rozdíly délek |
 | `src/pattern.js`, `pack.js`, `out.js` | kresba dílu, rozvržení na listy, PDF a SVG |
 | `src/worker.js` | výpočet střihu ve vedlejším vlákně |
-| `src/view.js`, `sheets.js` | 3D pohled a náhled listů |
+| `src/view.js` | 3D pohled |
+| `src/board.js` | podložka: posouvání dílů, úprava obrysu, stříhání |
+| `src/place.js` | poznání dílu po přepočtu, ruční polohy, překryvy |
 | `src/panels.js`, `icons.js` | panely a ikony |
 | `src/app.js`, `index.html`, `style.css` | ovládání a vzhled |
 | `test/` | zkoušky výpočtů na krychli, válci, kouli a rohu |

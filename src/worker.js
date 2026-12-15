@@ -1,7 +1,8 @@
 // Výpočet střihu mimo hlavní vlákno: rozložení, listy, PDF a SVG
-import { layFlat } from './flat.js';
+import { layFlat, reshape } from './flat.js';
 import { drawPiece } from './pattern.js';
 import { pack } from './pack.js';
+import { assign, bounds, shaped } from './place.js';
 import { PAPER, sheet, cover, pdf, svg } from './out.js';
 
 let last = null; const name = (n) => 'A' + (n + 1);
@@ -9,10 +10,16 @@ async function run(d) {
   if (d.op === 'flat') {
     const m = { P: d.P, T: d.T, S: new Set(d.S), H: new Set(), sel: new Uint8Array(d.T.length / 3) };
     const res = last?.k === d.k ? last.res : layFlat(m, { scale: d.scale, foam: d.foam, bend: d.bend, sym: d.sym }), num = res.pieces.map((p) => (p.f0 === undefined ? -1 : d.label[p.f0])), { W, H } = PAPER[d.paper], ok = res.pieces.filter((p) => p.loops.length);
+    const base = ok.map((p) => ({ id: p.id, n: num[p.id], v: p.loops.map((L) => L.map((e) => e.sv)), loops: p.loops.map((L) => Float64Array.from(L.flatMap((e) => e.p0 || e.p))) })), by = new Map(base.map((p) => [p.id, p])), as = assign(base, d.mat, d.paper, W, H), ek = JSON.stringify([...as.D]);
+    reshape(res, as.D);
     for (const p of ok) for (const a of [0, 1]) { const V = p.loops[0].map((e) => e.p[a]), w = V.reduce((x, y) => Math.max(x, y), -Infinity) - V.reduce((x, y) => Math.min(x, y), Infinity); if (!(w < 4500)) throw new Error(`Díl ${name(num[p.id])} je delší než 4,5 metru, na listy se nerozloží. Zmenši ho nebo vrať poslední úpravu.`); }
-    const lay = pack(ok.map((p) => ({ id: p.id, P: p.loops[0].map((e) => e.p) })), W, H), an = new Map(lay.place.map((p) => [p.id, p.angle])), draw = new Map(ok.map((p) => [p.id, drawPiece(res, p, an.get(p.id), { foam: d.foam, bevel: d.bevel, name: (i) => name(num[i]), rank: (i) => num[i], sym: !!d.sym })]));
-    last = { k: d.k, res, num, lay, draw, d };
-    return { lay: { ...lay, place: lay.place.map((p) => ({ ...p, id: num[p.id] })) }, draw: [...draw].map(([i, q]) => [num[i], q]), pieces: res.pieces.map((p) => ({ n: num[p.id], area: p.area, stretch: p.stretch || 0, gap: p.gap, flips: p.flips || 0, cross: !!p.cross, problem: p.problem })) };
+    const rest = as.fixed ? as.left : base, lay = pack(rest.map((q) => ({ id: q.id, P: res.pieces[q.id].loops[0].map((e) => e.p) })), W, H, 3, as.fixed && { ...as.fixed, place: as.fixed.place.map((q) => ({ ...q, P: res.pieces[q.id].loops[0].map((e) => e.p) })) });
+    const old = last && last.k === d.k && last.ek === ek && last.d.bevel === d.bevel ? last : null, an = new Map(lay.place.map((p) => [p.id, p.angle])), draw = new Map(ok.map((p) => [p.id, old && old.an.get(p.id) === an.get(p.id) ? old.draw.get(p.id) : drawPiece(res, p, an.get(p.id), { foam: d.foam, bevel: d.bevel, name: (i) => name(num[i]), rank: (i) => num[i], sym: !!d.sym })]));
+    for (const q of lay.place) { const b = bounds(shaped(by.get(q.id), as.D.get(q.id)), q.angle); q.ox = q.x - b.x0; q.oy = q.y - b.y0; }
+    last = { k: d.k, ek, an, res, num, lay, draw, d: { ...d, P: null, T: null, S: null, label: null } };
+    const uv = new Float32Array(2 * d.T.length); for (let i = 0; i < d.T.length; i++) { uv[2 * i] = res.U[2 * res.cv[i]]; uv[2 * i + 1] = res.U[2 * res.cv[i] + 1]; }
+    const out = ok.map((p) => ({ n: num[p.id], loops: p.loops.map((L, l) => ({ P: Float64Array.from(L.flatMap((e) => e.p)), Q: by.get(p.id).loops[l], v: Int32Array.from(L, (e) => e.sv), nb: Int32Array.from(L, (e) => (e.nb < 0 ? e.nb : num[e.nb])), c: Uint8Array.from(L, (e, i) => ((as.ctl.get(p.id) || []).some(([x, y]) => x === l && y === i) ? 2 : e.sv < d.n0 ? 1 : 0)) })) }));
+    return { lay: { ...lay, place: lay.place.map((p) => ({ ...p, id: num[p.id] })) }, draw: [...draw].map(([i, q]) => [num[i], q]), out, uv, lost: as.lost, hand: !!as.fixed, pieces: res.pieces.map((p) => ({ n: num[p.id], area: p.area, stretch: p.stretch || 0, gap: p.gap, flips: p.flips || 0, cross: !!p.cross, problem: p.problem })) };
   }
   const { lay, draw, d: o, num } = last;
   if (d.op === 'svg') return svg(lay, draw, (i) => name(num[i]));

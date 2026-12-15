@@ -12,15 +12,18 @@ function raster(P) {
 }
 
 // polys: [{ id, P: obrys v rovině (y nahoru) }], W×H: využitelná plocha listu v mm
-export function pack(polys, W, H, pad = 3) {
+// fixed: { groups: [[sloupce, řady]], place: [{ id, g, x, y, angle, P }] } jsou ručně položené díly, ostatní se vejdou kolem nich
+export function pack(polys, W, H, pad = 3, fixed = null) {
   const groups = [], place = [], cw = Math.floor(W / CELL), ch = Math.floor(H / CELL), area = (P) => Math.abs(P.reduce((s, p, i) => { const q = P[(i + 1) % P.length]; return s + p[0] * q[1] - p[1] * q[0]; }, 0)) / 2;
   const tile = (g, c, r) => g.grid[r * g.cols + c], list = [...polys].sort((a, b) => area(b.P) - area(a.P)), small = [];
   const newGroup = (cols, rows) => { const g = { cols, rows, grid: Array.from({ length: cols * rows }, () => new Uint8Array(cw * ch)) }; groups.push(g); return g; };
+  const mark = (g, k, x, y) => { for (const [i, j] of k.L) { const X = Math.floor(x / CELL) + i - 1, Y = Math.floor(y / CELL) + j - 1, c = Math.floor(X / cw), r = Math.floor(Y / ch); if (c >= 0 && r >= 0 && c < g.cols && r < g.rows) tile(g, c, r)[(Y - r * ch) * cw + X - c * cw] = 1; } };
+  if (fixed) { for (const [c, r] of fixed.groups) newGroup(c, r); for (const q of fixed.place) { mark(groups[q.g], raster(rot(q.P, q.angle)), q.x, q.y); place.push({ id: q.id, angle: q.angle, g: q.g, x: q.x, y: q.y }); } }
   for (const q of list) {
     let best = null; for (let i = 0; i < 36; i++) { const a = i * Math.PI / 36, [, , w, h] = box(rot(q.P, a)), c = Math.max(1, Math.ceil((w + 2 * pad) / W)), r = Math.max(1, Math.ceil((h + 2 * pad) / H)), s = c * r * 1e6 + w * h; if (!best || s < best.s) best = { a, w, h, c, r, s }; }
     if (best.c * best.r === 1) { small.push({ ...q, a: best.a }); continue; }
     const g = newGroup(best.c, best.r), x = (best.c * W - best.w) / 2, y = (best.r * H - best.h) / 2, k = raster(rot(q.P, best.a)); place.push({ id: q.id, angle: best.a, g: groups.length - 1, x, y });
-    for (const [i, j] of k.L) { const X = Math.floor(x / CELL) + i - 1, Y = Math.floor(y / CELL) + j - 1, c = Math.floor(X / cw), r = Math.floor(Y / ch); if (c >= 0 && r >= 0 && c < g.cols && r < g.rows) tile(g, c, r)[(Y - r * ch) * cw + X - c * cw] = 1; }
+    mark(g, k, x, y);
   }
   for (const q of small) {
     const R = [0, 1, 2, 3].map((i) => ({ a: q.a + i * Math.PI / 2 })).map((z) => ({ ...z, k: raster(rot(q.P, z.a)) })).filter((z) => z.k.W <= cw && z.k.H <= ch); let hit = null;
@@ -30,6 +33,7 @@ export function pack(polys, W, H, pad = 3) {
     const G = tile(groups[hit.gi], hit.c, hit.r); for (const [i, j] of hit.z.k.L) G[(hit.y + j) * cw + hit.x + i] = 1;
     place.push({ id: q.id, angle: hit.z.a, g: hit.gi, x: hit.c * W + (hit.x + 1) * CELL, y: hit.r * H + (hit.y + 1) * CELL });
   }
-  let n = 0; for (const g of groups) { g.first = n; n += g.cols * g.rows; delete g.grid; }
-  return { groups, place, pages: n, W, H };
+  const used = groups.filter((g, i) => place.some((p) => p.g === i)), no = new Map(used.map((g, i) => [groups.indexOf(g), i])); for (const p of place) p.g = no.get(p.g);
+  let n = 0; for (const g of used) { g.first = n; n += g.cols * g.rows; delete g.grid; }
+  return { groups: used, place, pages: n, W, H };
 }

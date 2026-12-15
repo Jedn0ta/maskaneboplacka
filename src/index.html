@@ -18,7 +18,7 @@
     <div class="stdoc"><input id="name" value="Nová maska" aria-label="Název projektu" spellcheck="false"><span id="docinfo"></span></div>
     <div class="tgrp" id="hundo"></div>
     <div class="tgrp" id="hzoom"></div>
-    <div class="seg" id="mainview" role="group" aria-label="Hlavní pohled"><button data-v="maska">Maska</button><button data-v="placka">Placka</button></div>
+    <div class="seg" id="mainview" role="group" aria-label="Hlavní pohled"><button data-v="maska">Maska</button><button data-v="obe">Vedle sebe</button><button data-v="placka">Placka</button></div>
     <div class="tgrp tgl" id="toggles"></div>
     <button class="szpill" data-act="win:velikost" id="szpill"></button>
     <button class="tb" id="dockbtn" title="Panely"></button>
@@ -28,10 +28,10 @@
   <div class="stmain">
     <div class="stopts" id="opts"></div>
     <div class="stcv" id="cv">
-      <div id="mainslot"></div>
+      <div id="mainslot"><div id="divider" title="Táhni a změň poměr"></div></div>
       <div class="pcbar" id="ctx" hidden></div>
       <div class="views" id="views"></div>
-      <section class="stsew" id="sew"><div class="wh" data-float><span data-ic="flat" id="sewic"></span><b id="sewt">Placka</b><button class="wbt" data-sew="swap" title="Prohodit s hlavním pohledem"></button><button class="wbt" data-sew="big" title="Zvětšit okno"></button><button class="wbt" data-sew="min" title="Sbalit"></button><button class="wbt" data-sew="x" title="Zavřít"></button></div><div class="sewbody" id="sewslot"></div></section>
+      <section class="stsew" id="sew"><div class="wh" data-float><span data-ic="mask"></span><b>Maska</b><button class="wbt" data-sew="swap" title="Přejít na model"></button><button class="wbt" data-sew="big" title="Zvětšit okno"></button><button class="wbt" data-sew="min" title="Sbalit"></button><button class="wbt" data-sew="x" title="Zavřít"></button></div><div class="sewbody" id="sewslot"></div></section>
       <div id="toast" role="alert" hidden></div>
       <div id="busy" hidden><i></i>Počítám</div>
       <div id="brush" hidden></div>
@@ -51,7 +51,7 @@
       <label class="sl">Zaoblení povrchu <output id="roundOut"></output><input type="range" id="round" min="0" max="100" value="90"></label>
       <label class="sl">Vyhlazení zdroje <output id="smoothOut"></output><input type="range" id="smooth" min="0" max="30" value="0"></label>
       <label class="chk"><input type="checkbox" id="symOn"> Souměrný model, upravuje se půlka</label>
-      <div class="two"><button class="b2" data-act="inner">Odebrat vnitřní stěnu</button><button class="b2" data-act="floor">Na podložku</button></div>
+      <button class="b2 w" data-act="inner">Odebrat vnitřní stěnu</button>
       <div class="three"><button class="b2" data-act="turn:0">Předklonit</button><button class="b2" data-act="turn:1">Dokola</button><button class="b2" data-act="turn:2">Na bok</button></div>
       <p class="note">Počet trojúhelníků a vyhlazení kostru vytvoří znovu z nahraného modelu.</p>
     </div></section>
@@ -69,7 +69,7 @@
       <p class="lab">Papír</p><div class="seg full" id="paper"><button data-v="A4">A4</button><button data-v="A3">A3</button><button data-v="Letter">US Letter</button></div>
       <p class="lab">Úkosy</p><div class="seg full" id="bevel"><button data-v="exact">Přesný úhel</button><button data-v="45">Jen 45°</button></div>
       <label class="chk"><input type="checkbox" id="bend"> Počítat s ohybem pěny</label>
-      <p class="note" id="sheetNote"></p>
+      <p class="note" id="sheetNote"></p><button class="b2 w" data-act="mauto">Rozložit díly znovu</button>
       <div class="two"><button class="b2" data-act="pdf">PDF 1:1</button><button class="b2" data-act="svg">SVG</button></div>
     </div></section>
   </aside>
@@ -80,7 +80,7 @@
 <dialog class="dlg" id="welcome"><div class="wh"><span data-ic="logo"></span><b>Maska nebo placka, pěnové studio</b><button class="wbt" data-close title="Zavřít"></button></div><div class="dlgb">
   <h2>Z čeho to bude?</h2>
   <div class="tiles"><button class="tile" data-act="open"><span data-ic="up"></span><b>Vlastní 3D model</b><small>OBJ, STL, GLB</small></button><button class="tile" data-act="sample:mask"><span data-ic="mask"></span><b>Maska</b><small>k úpravě bodů</small></button><button class="tile" data-act="sample:horn"><span data-ic="horn"></span><b>Roh</b><small>stočený, 4 pruhy</small></button><button class="tile" data-act="sample:ball"><span data-ic="ball"></span><b>Koule</b><small>8 pruhů a kolečka</small></button></div>
-  <p class="note">Model se zjednoduší na kostru o stovkách trojúhelníků. Tu upravíš po bodech, hranách a ploškách, rozdělíš švy na díly a střih vytiskneš ve skutečné velikosti. Všechno se počítá v prohlížeči, soubory se nikam neposílají.</p></div></dialog>
+  <p class="note">Model se zjednoduší na kostru o stovkách trojúhelníků. V Masce ho upravíš po bodech a rozdělíš švy na díly. V Placce pak díly ležící na podložce posuneš, otočíš, upravíš jim obrys nebo je rozstřihneš a vytiskneš ve skutečné velikosti. Všechno se počítá v prohlížeči, soubory se nikam neposílají.</p></div></dialog>
 <dialog class="dlg" id="keys"><div class="wh"><span data-ic="kbd"></span><b>Klávesové zkratky</b><button class="wbt" data-close title="Zavřít"></button></div><div class="dlgb" id="keysb"></div></dialog>
 <dialog class="dlg" id="aboutd"><div class="wh"><span data-ic="info"></span><b>O aplikaci</b><button class="wbt" data-close title="Zavřít"></button></div><div class="dlgb"><p><b>Maska nebo placka <span id="ver"></span></b>, ONOSETO.</p><p>Z 3D modelu udělá střih na masku, helmu, roh nebo jiný díl z EVA pěny. Značky na švech jsou asi po 45 mm a při lepení se musí potkat. Údaj +3 mm znamená, že je hrana o tolik delší a má se k sousední vmáčknout.</p><p class="note">Knihovny three.js, three-mesh-bvh a meshoptimizer (MIT), písma Figtree a Sora (SIL Open Font License).</p></div></dialog>
 <script type="text/plain" id="wk">/*WORKER*/</script>
