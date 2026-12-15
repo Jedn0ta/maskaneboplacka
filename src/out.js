@@ -53,7 +53,7 @@ export async function pdf(sheets, title) {
     if (s.clip) { const [x, y, w, h] = s.clip; o.push(`q ${X(x)} ${Y(y + h)} ${n(w * K)} ${n(h * K)} re W n`); } paint(s.body); if (s.clip) o.push('Q'); o.push('1 j 1 J'); paint(s.head);
     const c = add('/Filter/FlateDecode', await zip(enc.encode(o.join('\n')))); kids.push(add(`/Type/Page/Parent 2 0 R/MediaBox[0 0 ${n(s.w * K)} ${n(s.h * K)}]/Resources<</XObject<<${res.join('')}>>>>/Contents ${c} 0 R`));
   }
-  obj[0] = { dict: '/Type/Catalog/Pages 2 0 R/ViewerPreferences<</PrintScaling/None>>' }; obj[1] = { dict: `/Type/Pages/Count ${kids.length}/Kids[${kids.map((k) => k + ' 0 R').join(' ')}]` }; obj[2] = { dict: `/Title ${utf16(title)}/Creator ${utf16('Maska nebo placka')}` };
+  obj[0] = { dict: '/Type/Catalog/Pages 2 0 R/ViewerPreferences<</PrintScaling/None>>' }; obj[1] = { dict: `/Type/Pages/Count ${kids.length}/Kids[${kids.map((k) => k + ' 0 R').join(' ')}]` }; obj[2] = { dict: `/Title ${utf16(title)}/Creator ${utf16('Pěnkava')}` };
   const out = [enc.encode('%PDF-1.5\n%áé\n')], at = []; let len = out[0].length; const w = (b) => { const u = typeof b === 'string' ? enc.encode(b) : b; out.push(u); len += u.length; };
   obj.forEach((x, i) => { at.push(len); w(`${i + 1} 0 obj\n<<${x.dict}${x.data ? `/Length ${x.data.length}` : ''}>>\n`); if (x.data) { w('stream\n'); w(x.data); w('\nendstream\n'); } w('endobj\n'); });
   const x0 = len; w(`xref\n0 ${obj.length + 1}\n0000000000 65535 f \n${at.map((a) => String(a).padStart(10, '0') + ' 00000 n \n').join('')}trailer\n<</Size ${obj.length + 1}/Root 1 0 R/Info 3 0 R>>\nstartxref\n${x0}\n%%EOF`);

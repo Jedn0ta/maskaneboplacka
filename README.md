@@ -1,12 +1,14 @@
-# Maska nebo placka
+# Pěnkava
+
+Dříve Maska nebo placka.
 
 Webová aplikace, která z 3D modelu připraví díly na masku nebo cosplay doplněk z EVA pěny. Celá je v jednom souboru `dist/index.html`, stačí ho nahrát na web. Model se zpracuje v prohlížeči a nikam se neposílá.
 
-## Co umí (verze 0.4.1)
+## Co umí (verze 0.5.0)
 
-Studio má dvě pracovní plochy a přepíná se mezi nimi nahoře. **Maska** je model v prostoru, **Placka** jsou díly položené na řezací podložce. Jdou zobrazit i vedle sebe, nástroje pak patří té ploše, na kterou se kliklo naposled.
+Studio má dvě pracovní plochy a přepíná se mezi nimi nahoře. **Model** je tvar v prostoru, **Podložka** nese hotové díly střihu. Jdou zobrazit i vedle sebe, nástroje pak patří té ploše, na kterou se kliklo naposled.
 
-**Maska (model)**
+**Model**
 
 - **Kostra:** nahraný OBJ, STL nebo GLB se převede na síť o stovkách trojúhelníků. Oblost mezi body se nastavuje posuvníkem.
 - **Úpravy bodů:** výběr bodů, hran, plošek a dílů, posun tažením i číslem, otočení, měřítko, měkký dosah, přidání, sloučení a smazání bodů, překlopení hran, vytažení okraje, štětce, nůž, rovný řez, laso, měření
@@ -14,7 +16,7 @@ Studio má dvě pracovní plochy a přepíná se mezi nimi nahoře. **Maska** je
 - **Švy:** automatický návrh, kreslení kliknutím i tažením, díl z vybraných plošek, srovnání bodů podél švů, pruhy pro rohy a koule
 - **Velikost:** podle obvodu hlavy, tloušťky pěny a vůle, nebo podle rozměru v cm
 
-**Placka (střih)**
+**Podložka (střih)**
 
 - **Rozložení:** díly se rozloží samy, pak jdou posouvat a otáčet. Ruční rozložení vydrží i úpravy modelu, přesune se jen to, co se už nevejde. Překryv se hlásí a netiskne.
 - **Obrys:** body obrysu jdou posunout nebo přidat. Na švu se zároveň upraví i sousední díl, aby hrany dál seděly (dá se vypnout). Úprava obrysu mění jen střih, ne 3D model.
@@ -22,7 +24,7 @@ Studio má dvě pracovní plochy a přepíná se mezi nimi nahoře. **Maska** je
 - **Značení:** sousedé, lícovací značky, úkosy, rozdíly délek hran v mm
 - **Výstup:** PDF v měřítku 1:1 na A4, A3 nebo US Letter s úvodním listem, SVG s vrstvami, upravený model jako OBJ
 
-**Projekt:** uložení a otevření souboru `.placka` i s ručním rozložením (ze souborů verze 0.2 převede tvar, švy je potřeba rozvrhnout znovu), zpět a vpřed. Panely jdou odepnout, sbalit, zavřít a rozložení si stránka pamatuje.
+**Projekt:** uložení a otevření souboru `.penkava` (otevře i starší `.placka`) i s ručním rozložením (ze souborů verze 0.2 převede tvar, švy je potřeba rozvrhnout znovu), zpět a vpřed. Panely jdou odepnout, sbalit, zavřít a rozložení si stránka pamatuje.
 
 ## Jak se to počítá
 

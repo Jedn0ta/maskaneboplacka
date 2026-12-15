@@ -1,6 +1,6 @@
 // Panely: ukotvené vpravo nebo plovoucí nad plátnem, rozložení si pamatuje prohlížeč
 import { icon } from './icons.js';
-const LS = 'maskaneboplacka.panely3', $ = (s) => document.querySelector(s), $$ = (s) => [...document.querySelectorAll(s)], DEF = { dily: {}, vlast: {}, svy: {}, model: { col: 1 }, velikost: { col: 1 }, tisk: {} };
+const LS = 'penkava.panely', $ = (s) => document.querySelector(s), $$ = (s) => [...document.querySelectorAll(s)], DEF = { dily: {}, vlast: {}, svy: {}, model: { col: 1 }, velikost: { col: 1 }, tisk: {} };
 let state = structuredClone(DEF), onChange = () => {};
 const save = () => { try { localStorage.setItem(LS, JSON.stringify(state)); } catch { /* bez úložiště se rozložení nepamatuje */ } };
 
