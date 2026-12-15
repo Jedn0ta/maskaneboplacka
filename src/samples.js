@@ -28,3 +28,7 @@ export const maskCuts = [
   (x, y) => { const u = (Math.abs(x) - 31) / 17, w = (y - 9 - 0.22 * (Math.abs(x) - 31)) / (8 - 2 * u); return u * u + w * w - 1; },
   (x, y, z) => 1 - (Math.abs(x) / 76) ** 2.6 - (Math.abs(y - (y > 0 ? 0 : 0)) / 109) ** 2.8,
 ];
+export function sampleBall(r = 75, n = 96) {
+  const P = [], T = []; for (let j = 0; j <= n / 2; j++) for (let i = 0; i < n; i++) { const a = Math.PI * j / (n / 2), b = 2 * Math.PI * i / n; P.push(r * Math.sin(a) * Math.cos(b), r * Math.cos(a), -r * Math.sin(a) * Math.sin(b)); }
+  for (let j = 0; j < n / 2; j++) for (let i = 0; i < n; i++) { const a = j * n + i, b = j * n + (i + 1) % n; T.push(a, a + n, b, b, a + n, b + n); } return { P, T };
+}

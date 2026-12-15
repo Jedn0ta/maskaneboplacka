@@ -1,0 +1,69 @@
+// Výstup: listy k tisku, PDF, SVG
+import { text, textWidth, line, rect, circle, shift } from './pattern.js';
+
+export const PAPER = { A4: { w: 210, h: 297, W: 190, H: 262 }, A3: { w: 297, h: 420, W: 276, H: 385 }, Letter: { w: 215.9, h: 279.4, W: 194, H: 244 } };
+const FLAP = 7;
+
+// Jeden list: prvky v mm od levého horního rohu papíru
+export function sheet(lay, draw, paper, gi, c, r) {
+  const { w, h, W, H } = PAPER[paper], g = lay.groups[gi], ox = (w - W) / 2, oy = 14, no = (a, b) => g.first + b * g.cols + a + 1, n = no(c, r), right = c + 1 < g.cols, down = r + 1 < g.rows, left = c > 0, top = r > 0;
+  const clip = [ox - (left ? 0 : 3), oy - (top ? 0 : 3), W + (left ? 0 : 3) + (right ? FLAP : 3), H + (top ? 0 : 3) + (down ? FLAP : 3)], body = [], head = [];
+  for (const p of lay.place) { if (p.g !== gi) continue; const d = draw.get(p.id), x = p.x - c * W, y = p.y - r * H; if (x + d.w < -3 || y + d.h < -3 || x > W + FLAP || y > H + FLAP) continue; for (const q of d.prims) body.push(shift(q, ox + x, oy + y)); }
+  const ln = (a, b, cut) => head.push(line([a, b], cut ? '#000' : '#aaa', cut ? 0.25 : 0.2, { dash: cut ? [2, 1.5] : [0.6, 1.4] }));
+  const A = [ox, oy], B = [ox + W, oy], C = [ox + W, oy + H], D = [ox, oy + H]; if (top) ln(A, B, true); if (left) ln(A, D, true); if (right) ln(B, C, false); if (down) ln(D, C, false);
+  const tick = (x, y) => head.push(line([[x - 3, y], [x + 3, y]], '#000', 0.2), line([[x, y - 3], [x, y + 3]], '#000', 0.2)); for (const f of [0.25, 0.75]) { if (left) tick(ox, oy + H * f); if (right) tick(ox + W, oy + H * f); if (top) tick(ox + W * f, oy); if (down) tick(ox + W * f, oy + H); }
+  head.push(circle(ox + 4, oy - 7, 3.6, { f: '#111' }), text(String(n), ox + 4, oy - 7, 4, { f: '#fff' }));
+  const say = []; if (left || top) say.push('Odstřihni ' + [left && 'levý', top && 'horní'].filter(Boolean).join(' a ') + ' okraj po čárkované čáře'); const nx = []; if (right) nx.push('vpravo list ' + no(c + 1, r)); if (down) nx.push('dole list ' + no(c, r + 1)); if (nx.length) say.push((say.length ? 'přilep ' : 'Přilep ') + nx.join(', '));
+  head.push(text(say.length ? say.join(', ') + '.' : 'Samostatný list.', ox + 10, oy - 7, 3, { align: 0, f: '#333' }), text('100 %', ox + W, oy - 7, 3, { align: 1, f: '#333' }));
+  return { body, head, clip, w, h, n };
+}
+
+// Úvodní list: přehled, kontrolní čtverec, vysvětlivky
+export function cover(lay, draw, paper, o) {
+  const { w } = PAPER[paper], q = [], m = 12, T = (t, x, y, s = 3.4, a = {}) => q.push(text(t, x, y, s, { align: 0, ...a })), imgs = []; let y = 18;
+  T(o.title, m, y, 8); y += 9; T(`${o.size}, pěna ${o.foam} mm, ${o.count}`, m, y, 3.6, { f: '#444' }); y += 8;
+  const iw = (w - 2 * m - 6) / 2, ih = iw * 0.82; o.images.forEach((im, i) => imgs.push({ ...im, x: m + i * (iw + 6), y, w: iw, h: ih })); y += ih + 9;
+  q.push(rect(m, y, 50, 50, { s: '#000', w: 0.3 })); T('50 mm', m + 25, y + 21, 5, { align: 0.5 }); T('Přeměř pravítkem.', m + 25, y + 29, 3, { align: 0.5 });
+  const x = m + 58; let z = y + 3; for (const t of ['Tiskni ve skutečné velikosti (100 %), ne „přizpůsobit stránce“.', 'Když čtverec neměří 50 mm, nastav v tisku správné měřítko.', 'Díl polož na pěnu popisem nahoru. Popsaná strana bude vně.', o.sym ? 'Každý díl vyřízni dvakrát, podruhé s papírem otočeným popisem dolů.' : 'Každý díl vyřízni jednou.', 'Značky na sousedních hranách se musí při lepení potkat.', 'Nejdřív si díly zkus slepit z papíru.']) { T(t, x, z, 3.5); z += 6.6; }
+  if (z < y + 50) z = y + 50; y = z + 9;
+  // vysvětlivky
+  T('Značení', m, y, 5); y += 9; const L = (dx, dy, d, t) => { for (const p of d) q.push(shift(p, m + dx, y + dy)); T(t, m + dx + 16, y + dy, 3.3); }, col = (w - 2 * m) / 2;
+  const foam = (k) => [line([[0, -2.5], [8 + (k < 0 ? 0 : 0), -2.5], [8 - k * 4.4, 2.5], [0, 2.5]], null, 0, { close: true, f: '#c9c9c9' }), line([[8, -2.5], [8 - k * 4.4, 2.5]], '#b3260f', 0.6), line([[0, -2.5], [8, -2.5]], '#000', 0.4)], arrow = (s, x2) => line([[1.2, 0], [0, 1], [0, 0.45], [-1.1, 0.45], [-1.1, -0.45], [0, -0.45], [0, -1]].map(([a, b]) => [x2 + s * a * 1.2, b * 1.2]), null, 0, { close: true, f: '#555' });
+  L(0, 0, [circle(5, 0, 3.6, { f: '#111' }), text('A1', 5, 0, 3.6, { f: '#fff' })], 'Číslo dílu'); L(col, 0, [circle(5, 0, 3.1, { f: '#fff', s: '#000', w: 0.25 }), text('A2', 5, 0, 3)], 'K této hraně patří díl A2');
+  L(0, 10, [line([[0, -3], [10, -3]], '#000', 0.4, {}), line([[5, -3], [5, 2]], '#000', 0.9)], 'Značka, musí se potkat se sousední'); L(col, 10, [line([[0, -3], [10, -3]], '#000', 0.4), { d: [['M', 4.2, -3], ['L', 5.8, -3], ['L', 5, 1], ['Z']], f: '#000', o: 'znacky' }], 'Tady se střídají dva sousedé');
+  L(0, 20, foam(0), 'Bez šipky: řež kolmo'); L(col, 20, [text('+3 mm', 5, 0, 2.8, { f: '#b3260f' })], 'Hrana je o tolik delší, při lepení ji vmáčkni');
+  L(0, 30, [...foam(1), arrow(-1, 3.2)], 'Šipka dovnitř: nůž podřež pod díl'); L(col, 30, [...foam(-1), arrow(1, 3.2)], 'Šipka ven: spodek nech přesahovat');
+  T('Číslo u šipky je náklon nože od kolmice. Řez veď po obrysu na popsané straně.', m, y + 39, 3.3); y += 49;
+  // mapa listů
+  if (lay.pages <= 60) { T('Listy', m, y, 5); y += 6; const left = PAPER[paper].h - y - 10, tot = lay.groups.reduce((s, g) => s + g.cols + 0.25, 0); let k = 0, per = null;
+    for (let wrap = 1; wrap < 8; wrap++) { const P = [], lim = wrap === 1 ? tot : Math.max(tot / wrap + 0.8, ...lay.groups.map((g) => g.cols + 0.25)); let z2 = Infinity; for (const g of lay.groups) { if (z2 + g.cols + 0.25 > lim + 1e-6) { P.push([]); z2 = 0; } P[P.length - 1].push(g); z2 += g.cols + 0.25; } const k2 = Math.min((w - 2 * m) / (lim * lay.W), left / (P.reduce((a, R) => a + Math.max(...R.map((g) => g.rows)) + 0.12, 0) * lay.H), 0.2); if (k2 > k) { k = k2; per = P; } }
+    let yy = y; for (const R of per) { let xx = m; for (const g of R) { const gi = lay.groups.indexOf(g); for (let r = 0; r < g.rows; r++) for (let c = 0; c < g.cols; c++) q.push(rect(xx + c * lay.W * k, yy + r * lay.H * k, lay.W * k, lay.H * k, { s: '#888', w: 0.2 })); for (const p of lay.place) if (p.g === gi) q.push({ d: draw.get(p.id).cut.d.map((a) => a.map((v, i) => (i ? (i % 2 ? xx + (v + p.x) * k : yy + (v + p.y) * k) : v))), s: '#000', w: 0.15, f: '#e4e4e4', o: 'rez' }); for (let r = 0; r < g.rows; r++) for (let c = 0; c < g.cols; c++) q.push(text(String(g.first + r * g.cols + c + 1), xx + (c + 0.5) * lay.W * k, yy + (r + 0.5) * lay.H * k, Math.min(7, lay.W * k * 0.45), { f: '#b3260f' })); xx += (g.cols + 0.25) * lay.W * k; } yy += (Math.max(...R.map((g) => g.rows)) + 0.12) * lay.H * k; } }
+  return { body: q, head: [], clip: null, imgs, w: PAPER[paper].w, h: PAPER[paper].h };
+}
+
+const hex = (c) => { const v = c.length === 4 ? [...c.slice(1)].map((x) => x + x) : c.slice(1).match(/../g); return v.map((x) => (parseInt(x, 16) / 255).toFixed(3)).join(' '); };
+const zip = async (b) => new Uint8Array(await new Response(new Blob([b]).stream().pipeThrough(new CompressionStream('deflate'))).arrayBuffer());
+
+export async function pdf(sheets, title) {
+  const K = 72 / 25.4, enc = new TextEncoder(), obj = [null, null, null], n = (v) => String(+v.toFixed(3)), utf16 = (s) => '<FEFF' + [...s].flatMap((c) => c.split('')).map((c) => c.charCodeAt(0).toString(16).padStart(4, '0')).join('').toUpperCase() + '>';
+  const add = (dict, data) => { obj.push({ dict, data }); return obj.length; }, kids = [];
+  for (const s of sheets) {
+    const X = (x) => n(x * K), Y = (y) => n((s.h - y) * K), o = ['1 j 1 J'], paint = (L) => { for (const p of L) { if (!p.s && !p.f) continue; if (p.s) o.push(`${hex(p.s)} RG ${n(p.w * K)} w [${(p.dash || []).map((d) => n(d * K)).join(' ')}] 0 d`); if (p.f) o.push(`${hex(p.f)} rg`); for (const c of p.d) o.push(c[0] === 'Z' ? 'h' : c.slice(1).map((v, i) => (i % 2 ? Y(v) : X(v))).join(' ') + (c[0] === 'M' ? ' m' : c[0] === 'L' ? ' l' : ' c')); o.push(p.s && p.f ? 'B' : p.s ? 'S' : 'f'); } };
+    const res = []; (s.imgs || []).forEach((im, i) => { const id = add(`/Type/XObject/Subtype/Image/Width ${im.pw}/Height ${im.ph}/ColorSpace/DeviceRGB/BitsPerComponent 8/Filter/DCTDecode`, im.jpeg); res.push(`/I${i} ${id} 0 R`); o.push(`q ${n(im.w * K)} 0 0 ${n(im.h * K)} ${X(im.x)} ${Y(im.y + im.h)} cm /I${i} Do Q`); });
+    if (s.clip) { const [x, y, w, h] = s.clip; o.push(`q ${X(x)} ${Y(y + h)} ${n(w * K)} ${n(h * K)} re W n`); } paint(s.body); if (s.clip) o.push('Q'); o.push('1 j 1 J'); paint(s.head);
+    const c = add('/Filter/FlateDecode', await zip(enc.encode(o.join('\n')))); kids.push(add(`/Type/Page/Parent 2 0 R/MediaBox[0 0 ${n(s.w * K)} ${n(s.h * K)}]/Resources<</XObject<<${res.join('')}>>>>/Contents ${c} 0 R`));
+  }
+  obj[0] = { dict: '/Type/Catalog/Pages 2 0 R/ViewerPreferences<</PrintScaling/None>>' }; obj[1] = { dict: `/Type/Pages/Count ${kids.length}/Kids[${kids.map((k) => k + ' 0 R').join(' ')}]` }; obj[2] = { dict: `/Title ${utf16(title)}/Creator ${utf16('Maska nebo placka')}` };
+  const out = [enc.encode('%PDF-1.5\n%áé\n')], at = []; let len = out[0].length; const w = (b) => { const u = typeof b === 'string' ? enc.encode(b) : b; out.push(u); len += u.length; };
+  obj.forEach((x, i) => { at.push(len); w(`${i + 1} 0 obj\n<<${x.dict}${x.data ? `/Length ${x.data.length}` : ''}>>\n`); if (x.data) { w('stream\n'); w(x.data); w('\nendstream\n'); } w('endobj\n'); });
+  const x0 = len; w(`xref\n0 ${obj.length + 1}\n0000000000 65535 f \n${at.map((a) => String(a).padStart(10, '0') + ' 00000 n \n').join('')}trailer\n<</Size ${obj.length + 1}/Root 1 0 R/Info 3 0 R>>\nstartxref\n${x0}\n%%EOF`);
+  return new Blob(out, { type: 'application/pdf' });
+}
+
+export const svgPath = (d) => d.map((c) => c[0] + c.slice(1).map((v) => +v.toFixed(3)).join(' ')).join('');
+// Celý střih vcelku, vrstvy zvlášť pro řezání, úkosy, značky a popisky
+export function svg(lay, draw, name) {
+  const gap = 12, pos = []; let y = 0, w = 0; lay.groups.forEach((g) => { pos.push(y); y += g.rows * lay.H + gap; w = Math.max(w, g.cols * lay.W); });
+  const L = { rez: [], ukos: [], znacky: [], popisky: [] }; for (const p of lay.place) { const by = {}; for (const q of draw.get(p.id).prims) (by[q.o] ||= []).push(`<path d="${svgPath(shift(q, p.x, p.y + pos[p.g]).d)}" fill="${q.f || 'none'}"${q.f ? ' fill-rule="nonzero"' : ''}${q.s ? ` stroke="${q.o === 'rez' ? '#ff0000' : q.s}" stroke-width="${q.o === 'rez' ? 0.1 : q.w}"${q.dash ? ` stroke-dasharray="${q.dash.join(' ')}"` : ''}` : ''}/>`); for (const k in by) L[k].push(`<g id="${k}-${name(p.id)}">${by[k].join('')}</g>`); }
+  const H = y - gap; return `<?xml version="1.0" encoding="UTF-8"?>\n<svg xmlns="http://www.w3.org/2000/svg" xmlns:inkscape="http://www.inkscape.org/namespaces/inkscape" width="${w}mm" height="${H}mm" viewBox="0 0 ${w} ${H}" stroke-linejoin="round" stroke-linecap="round">\n${Object.entries(L).map(([k, v]) => `<g id="${k}" inkscape:groupmode="layer" inkscape:label="${k}">${v.join('\n')}</g>`).join('\n')}\n</svg>\n`;
+}

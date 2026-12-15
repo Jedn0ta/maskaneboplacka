@@ -2,12 +2,17 @@ import * as M from './mesh.js';
 import { hornAxis, hornStrips } from './horn.js';
 import { proposeSeams, findSymmetry } from './segment.js';
 import { readFile, normalize, prepare, projector, trim, retidy } from './prepare.js';
-import { sampleHorn, sampleMask, maskCuts } from './samples.js';
+import { sampleHorn, sampleMask, sampleBall, maskCuts } from './samples.js';
+import { layFlat } from './flat.js';
+import { drawPiece } from './pattern.js';
+import { pack } from './pack.js';
+import { PAPER, sheet, cover, pdf, svg } from './out.js';
+import { Sheets } from './sheets.js';
 import { View, COL, stand } from './view.js';
 
 const $ = (s) => document.querySelector(s), $$ = (s) => [...document.querySelectorAll(s)];
 const cz = (x, d = 1) => x.toLocaleString('cs-CZ', { maximumFractionDigits: d }), num = (s) => parseFloat(String(s).replace(/\s/g, '').replace(',', '.'));
-const view = new View($('#stage'));
+const view = new View($('#three')), stage = $('#stage');
 let raw = null, name = '', step = 'model', tool = 'look', mode = 'free', live = null, hi = -1, info = null, dirty = false;
 // Stav, který se vrací krokem zpět
 let st = null; // { mesh, project, scale, sym, kind, circ, foam, gap, head:{y,z}, headOn, detail, smooth }
@@ -28,7 +33,7 @@ async function load(r, fileName, o = {}) {
   const p = await prepare(raw, detail, sm); let mesh = p.mesh;
   if (o.cuts) { for (const c of o.cuts) mesh = trim(mesh, c); mesh = retidy(mesh, p.project); raw = { ...raw, P: mesh.P.slice(), T: mesh.T.slice() }; }
   push();
-  st = { mesh, project: p.project, shape: p.shape, scale: o.scale ?? 1, sym: null, kind: o.kind ?? 'mask', circ: st?.circ ?? 57, foam: st?.foam ?? 5, gap: st?.gap ?? 5, head: { x: 0, y: 0, z: 0 }, headOn: false, detail, smooth: sm };
+  st = { mesh, project: p.project, shape: p.shape, scale: o.scale ?? 1, sym: null, kind: o.kind ?? 'mask', circ: st?.circ ?? 57, foam: st?.foam ?? 5, gap: st?.gap ?? 5, head: { x: 0, y: 0, z: 0 }, headOn: false, detail, smooth: sm, paper: st?.paper ?? 'A4', bevel: st?.bevel ?? 'exact', bend: st?.bend ?? true };
   if (!o.scale) { if (st.kind === 'prop') st.scale = guessScale(r); else fitHead(); }
   live = null; mode = o.kind === 'prop' ? 'horn' : 'free'; hi = -1; document.body.classList.remove('empty'); go('model'); view.fit([0.45, 0.28, 1]);
   const parts = M.components(mesh).count; $('#pickNote').textContent = `${name}: ${cz(raw.T.length / 3, 0)} trojúhelníků${parts > 1 ? `, ${parts} ${parts < 5 ? 'samostatné kusy' : 'samostatných kusů'}` : ''}.`;
@@ -59,7 +64,7 @@ function openProject(txt) {
   let j; try { j = JSON.parse(txt); } catch { throw new Error('Soubor projektu je poškozený.'); } if (j.format !== fmt) throw new Error('Tohle není projekt z Masky nebo placky.');
   const mesh = M.makeMesh(j.P, j.T), n = j.P.length / 3; if (j.T.some((v) => !(v >= 0 && v < n))) throw new Error('Soubor projektu je poškozený.');
   for (const [a, b] of j.S) mesh.S.add(M.key(a, b)); const { P, T, S, format, name: nm, mode: mo, ...o } = j;
-  push(); raw = { P: mesh.P.slice(), T: mesh.T.slice(), unit: 1 }; name = nm; st = { ...o, mesh, project: projector(mesh) }; mode = mo === 'horn' ? 'horn' : 'free'; live = null; document.body.classList.remove('empty');
+  push(); raw = { P: mesh.P.slice(), T: mesh.T.slice(), unit: 1 }; name = nm; st = { paper: 'A4', bevel: 'exact', bend: true, ...o, mesh, project: projector(mesh) }; if (!PAPER[st.paper]) st.paper = 'A4'; mode = mo === 'horn' ? 'horn' : 'free'; live = null; document.body.classList.remove('empty');
   $('#pickNote').textContent = `Otevřený projekt: ${name}`; go('seams'); view.fit([0.45, 0.28, 1]); dirty = false;
 }
 
@@ -75,12 +80,12 @@ function order(info) { // číslování shora dolů, zleva doprava
   const s = [...info].sort((a, b) => (Math.round((b.c[1] - a.c[1]) / 14) || a.c[0] - b.c[0])), o = []; s.forEach((p, i) => { o[p.id] = i; }); return o;
 }
 function refresh(sync = true) {
-  if (!st) return; const seams = step === 'seams';
+  if (!st) return; const seams = step === 'seams' || step === 'flat';
   if (seams && info?.mesh !== st.mesh) { info = M.pieces(st.mesh); info.mesh = st.mesh; info.order = order(info.info); }
   const o = { scale: st.scale, sym: st.sym, sel: step === 'part', tint: $('#tint').checked };
   if (seams) Object.assign(o, { piece: info.id, order: info.order, hi, near: hi >= 0 ? new Set(info.info[hi]?.nb.keys()) : null, loose: info.dangling });
   view.show(st.mesh, o); view.setHead(st.headOn && st.kind !== 'prop' && step === 'size' ? { circ: st.circ * 10, ...st.head } : null);
-  view.axis(seams && live?.type === 'horn' ? live.ax.C : null); anchors(); if (sync) ui(); panel(); labels(); hint();
+  view.axis(step === 'seams' && live?.type === 'horn' ? live.ax.C : null); anchors(); if (sync) ui(); panel(); labels(); hint(); if (step === 'flat') showFlat();
 }
 function ui() {
   $('#undo').disabled = !past.length; $('#redo').disabled = !future.length; $('#save').disabled = false;
@@ -88,12 +93,12 @@ function ui() {
   const b = size(); ['dx', 'dy', 'dz'].forEach((k, i) => { if (document.activeElement !== $('#' + k)) $('#' + k).value = cz(b[i] / 10); });
   $('#circ').value = cz(st.circ); $('#gap').value = cz(st.gap); $('#headOn').checked = st.headOn; const bb = M.bbox(st.mesh.P); for (const [i, d] of [['#headY', 1], ['#headZ', 2]]) { const e = $(i), c = bb.mid[d] * st.scale; e.min = Math.round(c - 200); e.max = Math.round(c + 200); e.value = st.head[d === 1 ? 'y' : 'z']; }
   const press = (id, v) => $$(`#${id} button`).forEach((x) => x.setAttribute('aria-pressed', x.dataset.v === String(v)));
-  press('kind', st.kind); press('foam', st.foam); press('mode', mode);
+  press('paper', st.paper); press('bevel', st.bevel); $('#bend').checked = st.bend; press('kind', st.kind); press('foam', st.foam); press('mode', mode);
   $$('.headonly').forEach((e) => { e.hidden = st.kind === 'prop'; }); $('.headpos').hidden = !st.headOn || st.kind === 'prop'; $('#headOn').parentElement.hidden = st.kind === 'prop';
   $$('[data-mode]').forEach((e) => { e.hidden = e.dataset.mode !== mode; });
   $('#half').textContent = st.sym ? 'Vrátit celý model' : 'Pracovat jen s půlkou'; const any = st.mesh.sel.some((x) => x); for (const i of ['keep', 'drop', 'unsel']) $('#' + i).disabled = !any;
   $$('[data-tool]').forEach((e) => e.setAttribute('aria-pressed', e.dataset.tool === tool)); $('#brushRow').hidden = tool !== 'brush'; $('#visRow').hidden = tool !== 'lasso';
-  $('#hornGo').textContent = live?.type === 'horn' ? 'Rozdělit znovu' : 'Rozdělit roh';
+  $('#hornGo').textContent = live?.type === 'horn' ? 'Rozdělit znovu' : 'Rozdělit na pruhy';
 }
 function outs() {
   $('#detailOut').textContent = st ? `${cz(st.shape, 0)} plošek` : ''; $('#smoothOut').textContent = $('#smooth').value; $('#brushOut').textContent = `${$('#brush').value} mm`; $('#countOut').textContent = $('#count').value + (st?.sym ? ' na půlku' : '');
@@ -101,10 +106,11 @@ function outs() {
 }
 const label = (i) => 'A' + (info.order[i] + 1);
 function panel() {
-  if (step !== 'seams' || !info) return; const s2 = st.scale * st.scale / 100, L = [...info.info].sort((a, b) => info.order[a.id] - info.order[b.id]);
+  if ((step !== 'seams' && step !== 'flat') || !info) return; const fl = step === 'flat' ? flat?.res : null; const s2 = st.scale * st.scale / 100, L = [...info.info].sort((a, b) => info.order[a.id] - info.order[b.id]);
   $('#pcount').textContent = L.length; const d = $('#pinfo'); d.replaceChildren(); const add = (t, bad) => { const p = document.createElement('p'); p.textContent = t; if (bad) p.className = 'bad'; d.append(p); };
   add(`Plocha ${cz(L.reduce((s, p) => s + p.area, 0) * s2 * (st.sym ? 2 : 1), 0)} cm²${st.sym ? ' i s druhou půlkou' : ''}, pěna ${st.foam} mm.`);
-  if (info.dangling.size) {
+  if (info.dangling.size && step === 'flat') add('Nedokončený šev je na střihu jako zástřih.');
+  if (info.dangling.size && step === 'seams') {
     add('Oranžový šev nikde nekončí. Dotáhni ho k jinému švu nebo k okraji, jinak díl nerozdělí.', true);
     const b = document.createElement('button'); b.textContent = 'Dotáhnout za mě'; b.id = 'join'; b.onclick = joinEnds; d.append(b);
   }
@@ -112,13 +118,13 @@ function panel() {
   const ul = $('#plist'); ul.replaceChildren();
   for (const p of L) {
     const li = document.createElement('li'), b = document.createElement('button'), n = document.createElement('b'), t = document.createElement('span'); n.textContent = label(p.id); t.textContent = `${cz(p.area * s2, p.area * s2 < 10 ? 1 : 0)} cm²`; b.append(n, t);
-    const w = p.chi === 2 ? 'Uzavřený dokola, přidej šev' : p.chi <= 0 ? 'Má v sobě otvor nebo obepíná trubku' : p.area * s2 < 2 ? 'Hodně malý díl' : ''; if (w) { const s = document.createElement('small'); s.textContent = w; b.append(s); }
+    const w = fl ? flatNote(fl.pieces[p.id], t) : p.chi === 2 ? 'Uzavřený dokola, přidej šev' : p.chi <= 0 ? 'Má v sobě otvor nebo obepíná trubku' : p.area * s2 < 2 ? 'Hodně malý díl' : ''; if (w) { const s = document.createElement('small'); s.textContent = w; b.append(s); }
     b.setAttribute('aria-pressed', p.id === hi); b.onclick = () => { hi = hi === p.id ? -1 : p.id; refresh(); }; li.append(b); ul.append(li);
   }
 }
 let lab = [];
 function labels() {
-  const box = $('#labels'); box.replaceChildren(); lab = []; if (step !== 'seams' || !info || info.info.length > 80) return;
+  const box = $('#labels'); box.replaceChildren(); lab = []; if ((step !== 'seams' && step !== 'flat') || !info || info.info.length > 80) return;
   const { C, N } = M.faceData(st.mesh), best = info.info.map(() => [-1, Infinity]);
   for (let f = 0; f < info.id.length; f++) { const p = info.id[f], c = info.info[p].c, d = Math.hypot(C[3 * f] - c[0], C[3 * f + 1] - c[1], C[3 * f + 2] - c[2]); if (d < best[p][1]) best[p] = [f, d]; }
   info.info.forEach((p) => { const f = best[p.id][0], e = document.createElement('b'); e.textContent = label(p.id); if (p.id === hi) e.className = 'hi'; box.append(e); lab.push({ e, p: [0, 1, 2].map((d) => C[3 * f + d] + 1.2 * N[3 * f + d] / st.scale) }); });
@@ -127,11 +133,41 @@ function labels() {
 function placeLabels() { for (const l of lab) { const [x, y, z] = view.toScreen(l.p), on = z < 1 && view.visible(l.p); l.e.style.display = on ? '' : 'none'; if (on) l.e.style.transform = `translate(${x.toFixed(1)}px,${y.toFixed(1)}px)`; } }
 view.after = placeLabels;
 
+// --- střih ----------------------------------------------------------------
+let flat = null; const sheets = new Sheets($('#paperview'), (id) => { hi = id === hi ? -1 : id; refresh(); });
+// Poznámka k dílu: co se při lepení musí vytáhnout nebo opravit
+function flatNote(p, t) {
+  if (!p) return ''; if (p.problem) return 'Uzavřený dokola, do roviny nejde. Přidej šev.'; t.textContent += p.gap >= 0.95 ? `, vmáčknout do ${cz(p.gap, 0)}\u00a0mm` : ', hrany sedí';
+  if (p.flips > 3) return 'Díl se nedá narovnat, rozděl ho dalším švem.'; if (p.cross) return 'V rovině se překrývá sám přes sebe. Rozděl ho, u rohu přidej příčný řez.'; if (p.stretch > 0.09) return 'Hodně kulatý díl, pěna by se musela moc natáhnout. Přidej šev.'; if (p.gap > 5) return 'Velký rozdíl hran, lepší bude přidat šev.'; return '';
+}
+const pname = (i) => label(i);
+async function showFlat() {
+  const k = [st.scale, st.foam, st.bend].join(), k2 = [k, st.bevel, st.paper].join(); if (flat?.m === st.mesh && flat.k2 === k2) { sheets.hi = hi; sheets.near = hi >= 0 ? new Set(info.info[hi]?.nb.keys()) : null; sheets.draw(); return; }
+  const mesh = st.mesh; await busy(() => {
+    if (st.mesh !== mesh || step !== 'flat') return; const res = flat?.m === mesh && flat.k === k ? flat.res : layFlat(mesh, { scale: st.scale, foam: st.foam, bend: st.bend, sym: st.sym });
+    const { W, H } = PAPER[st.paper], ok = res.pieces.filter((p) => p.loops.length), lay = pack(ok.map((p) => ({ id: p.id, P: p.loops[0].map((e) => e.p) })), W, H), an = new Map(lay.place.map((p) => [p.id, p.angle]));
+    const draw = new Map(ok.map((p) => [p.id, drawPiece(res, p, an.get(p.id), { foam: st.foam, bevel: st.bevel, name: pname, rank: (i) => info.order[i], sym: !!st.sym })]));
+    flat = { m: mesh, k, k2, res, lay, draw }; sheets.hi = hi; sheets.near = null; sheets.set(lay, draw); const n = lay.pages, big = lay.groups.filter((g) => g.cols * g.rows > 1).length;
+    $('#sheetNote').textContent = `${n} ${n === 1 ? 'list' : n < 5 ? 'listy' : 'listů'} a úvodní strana s přehledem. ${big ? 'Velké díly se slepí z více listů, červená čára ukazuje kde.' : 'Každý díl se vejde na jeden list.'}`; panel();
+    $('#pdf').disabled = $('#svg').disabled = !ok.length; const bad = res.pieces.length - ok.length; if (bad) toast('Uzavřené díly ve střihu chybí. Vrať se na Švy a rozděl je.', true);
+  });
+}
+const give = (blob, ext) => { const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = (name.replace(/\.[^.]+$/, '') || 'strih').replace(/[^\p{L}\d ._-]/gu, '') + ext; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 20000); };
+async function makePdf() {
+  if (!flat?.lay) return; await busy(async () => {
+    const { lay, draw, res } = flat, was = hi; hi = -1; refresh(false); const tags = lab.map((l, i) => ({ p: l.p, t: l.e.textContent })), b = size(), n = draw.size, title = name.replace(/\.[^.]+$/, '');
+    const images = [[0.35, 0.22, 1], [-0.95, 0.3, -0.55]].map((d) => view.shot(d, 1000, 820, tags)); hi = was; refresh(false);
+    const sh = [cover(lay, draw, st.paper, { title: title[0].toUpperCase() + title.slice(1), size: b.map((x) => cz(x / 10)).join(' × ') + ' cm', foam: st.foam, count: `${n} ${n === 1 ? 'díl' : n < 5 ? 'díly' : 'dílů'}${st.sym ? ' na půlku' : ''}`, images, sym: !!st.sym })];
+    lay.groups.forEach((g, gi) => { for (let r = 0; r < g.rows; r++) for (let c = 0; c < g.cols; c++) sh.push(sheet(lay, draw, st.paper, gi, c, r)); }); give(await pdf(sh, title), '.pdf'); toast('PDF je hotové. Tiskni ho na 100 %.');
+  });
+}
+const makeSvg = () => { if (flat?.lay) { give(new Blob([svg(flat.lay, flat.draw, pname)], { type: 'image/svg+xml' }), '.svg'); toast('SVG je hotové, vrstvy má zvlášť.'); } };
+
 const TOUCH = matchMedia('(pointer:coarse)').matches;
 const HINT = { look: () => (step === 'seams' ? 'Klikni na díl a uvidíš jeho sousedy.' : ''), brush: () => (TOUCH ? 'Táhni po modelu. Vedle modelu otáčíš.' : 'Táhni po modelu. S klávesou Alt označení mažeš.'), lasso: () => (TOUCH ? 'Obkresli část modelu.' : 'Obkresli část modelu. S klávesou Alt označení mažeš.'), slice: () => 'Táhni rovnou čáru přes model. Menší část se označí.', lump: () => 'Klikni na samostatný kus modelu.', draw: () => (chain.length ? (TOUCH ? 'Ťukni na další bod, nebo dokonči šev dvojím ťuknutím.' : 'Klikni na další bod, nebo dokonči šev klávesou Enter či dvojklikem.') : 'Klikej body švu, nebo ho nakresli tažením. Konec se přichytí k okraji a k jinému švu.'), erase: () => 'Klikni na šev, který chceš smazat.', base: () => 'Klikni na okraj nebo dno, kde roh začíná.', tip: () => 'Klikni na špičku rohu.' };
 function hint() { $('#hint').textContent = st ? HINT[tool]() : ''; }
 
-function go(s) { if (!st && s !== 'model') { toast('Nejdřív vyber 3D model nebo ukázku.'); return; } step = s; document.body.dataset.step = s; $$('#steps button').forEach((b) => (b.dataset.go === s ? b.setAttribute('aria-current', 'step') : b.removeAttribute('aria-current'))); setTool('look'); $('#left').scrollTop = 0; refresh(); }
+function go(s) { if (!st && s !== 'model') { toast('Nejdřív vyber 3D model nebo ukázku.'); return; } const prev = step; step = s; $('#toast').hidden = true; document.body.dataset.step = s; $$('#steps button').forEach((b) => (b.dataset.go === s ? b.setAttribute('aria-current', 'step') : b.removeAttribute('aria-current'))); setTool('look'); $('#left').scrollTop = 0; $('main').scrollTop = 0; refresh(); if (s === 'flat') { view.resize(); view.fit(); } else if (prev === 'flat') { view.resize(); view.fit(); } }
 function setTool(t) { endChain(false); tool = t; $('#stage').dataset.cursor = t === 'look' ? '' : 'cross'; view.ctl.mouseButtons = t === 'look' ? { LEFT: 0, MIDDLE: 1, RIGHT: 2 } : { LEFT: 0, MIDDLE: 2, RIGHT: 0 }; if (st) { ui(); hint(); } }
 
 // --- úpravy sítě ----------------------------------------------------------
@@ -183,7 +219,7 @@ let picks = { base: null, tip: null };
 async function doHorn(fresh = true) {
   await busy(() => {
     if (fresh || live?.type !== 'horn') { const from = live?.type === 'horn' ? live.from : st.mesh, find = (p) => p && nearestV(from, p); push(); try { live = { type: 'horn', from, ax: hornAxis(from, { base: find(picks.base) ?? null, tip: find(picks.tip) ?? null }) }; } catch (e) { past.pop(); throw e; } if (live.ax.note) toast(live.ax.note); }
-    const r = hornStrips(live.ax, { strips: +$('#strips').value, turn: +$('#turn').value, cross: +$('#cross').value }, st.project); r.sel.fill(0); st.mesh = r; hi = -1; refresh();
+    const r = hornStrips(live.ax, { strips: +$('#strips').value, turn: +$('#turn').value, cross: +$('#cross').value, caps: $('#caps').checked }, st.project); r.sel.fill(0); st.mesh = r; hi = -1; refresh();
   });
 }
 const nearestV = (m, p) => { let b = 0, d = Infinity; for (let v = 0; v < m.P.length / 3; v++) { const e = (m.P[3 * v] - p[0]) ** 2 + (m.P[3 * v + 1] - p[1]) ** 2 + (m.P[3 * v + 2] - p[2]) ** 2; if (e < d) { d = e; b = v; } } return b; };
@@ -218,7 +254,7 @@ function endChain(commit) { if (chain.length > 1 && commit && st) { const c = ch
 function anchors() { if (!st || !view.m) return; const L = chain.map((v) => ({ v, color: COL.mark })); view.points(L); }
 
 // --- ukazatel -------------------------------------------------------------
-const stage = $('#stage'); let act = null; const touches = new Set();
+let act = null; const touches = new Set();
 const local = (e) => { const b = stage.getBoundingClientRect(); return [e.clientX - b.left, e.clientY - b.top]; };
 stage.addEventListener('pointerdown', (e) => {
   if (e.target !== view.r.domElement || !st) return; if (e.pointerType === 'touch') { touches.add(e.pointerId); if (touches.size > 1) { if (act) cancelAct(); return; } }
@@ -237,7 +273,7 @@ stage.addEventListener('pointermove', (e) => {
 });
 const up = (e) => {
   touches.delete(e.pointerId); if (!act || e.pointerId !== act.id) return; const a = act; act = null; view.ctl.enabled = true; if (!st) return;
-  if (!a.draw) { if (!a.moved && a.h && tool === 'look' && step === 'seams') { const p = info.id[a.h.f]; hi = hi === p ? -1 : p; refresh(); } return; }
+  if (!a.draw) { if (!a.moved && a.h && tool === 'look' && (step === 'seams' || step === 'flat')) { const p = info.id[a.h.f]; hi = hi === p ? -1 : p; refresh(); } return; }
   if (e.type === 'pointercancel') { ink([]); return; }
   if (tool === 'brush') ui(); if (tool === 'lasso') { ink([]); if (a.pts.length > 4) lasso(a.pts, a.alt); } if (tool === 'slice') { ink([]); if (a.moved && a.pts[1]) slice(a.pts); }
   if (tool === 'lump') { const { id } = M.components(st.mesh), c = id[a.h.f]; edit((m) => { for (let f = 0; f < id.length; f++) if (id[f] === c) m.sel[f] = a.alt ? 0 : 1; }); }
@@ -278,7 +314,7 @@ const on = (id, ev, fn) => $(id).addEventListener(ev, fn);
 $$('[data-go]').forEach((b) => b.addEventListener('click', () => go(b.dataset.go)));
 $$('[data-tool]').forEach((b) => b.addEventListener('click', () => setTool(b.dataset.tool)));
 $$('[data-view]').forEach((b) => b.addEventListener('click', () => view.fit(b.dataset.view.split(',').map(Number))));
-$$('[data-sample]').forEach((b) => b.addEventListener('click', () => busy(() => { picks = { base: null, tip: null }; if (b.dataset.sample === 'horn') { const s = sampleHorn(); return load(normalize(s.P, s.T), 'ukázka roh', { kind: 'prop' }); } const s = sampleMask(), n = normalize(s.P, s.T), c = M.bbox(s.P), k = n.unit; return load(n, 'ukázka maska', { cuts: maskCuts.map((f) => (x, y, z) => f(x * k + c.mid[0], y * k + c.mid[1], z * k + c.mid[2])) }); })));
+$$('[data-sample]').forEach((b) => b.addEventListener('click', () => busy(() => { picks = { base: null, tip: null }; if (b.dataset.sample === 'ball') { const s = sampleBall(), q = normalize(s.P, s.T); $('#strips').value = 8; $('#turn').value = 0; return load(q, 'koule', { kind: 'prop', scale: Math.sqrt(3) / 3 /* průměr 10 cm */ }); } if (b.dataset.sample === 'horn') { const s = sampleHorn(); return load(normalize(s.P, s.T), 'roh', { kind: 'prop' }); } const s = sampleMask(), n = normalize(s.P, s.T), c = M.bbox(s.P), k = n.unit; return load(n, 'maska', { cuts: maskCuts.map((f) => (x, y, z) => f(x * k + c.mid[0], y * k + c.mid[1], z * k + c.mid[2])) }); })));
 on('#pick', 'click', () => $('#file').click()); on('#open', 'click', () => $('#file').click()); on('#file', 'change', (e) => { const f = e.target.files[0]; e.target.value = ''; if (f) { picks = { base: null, tip: null }; open(f); } });
 on('#save', 'click', save); on('#undo', 'click', undo); on('#redo', 'click', redo); on('#about', 'click', () => $('#dlg').showModal());
 on('#detail', 'change', rebuild); on('#smooth', 'change', rebuild); on('#smooth', 'input', outs); on('#brush', 'input', outs);
@@ -291,6 +327,8 @@ field('#circ', 40, 75, (v) => { st.circ = v; placeHead(); }); field('#gap', 0, 6
 on('#fitHead', 'click', () => { push(); fitHead(); refresh(); view.fit(); }); on('#headOn', 'change', (e) => { st.headOn = e.target.checked; refresh(); }); on('#headY', 'input', (e) => { st.head.y = +e.target.value; refresh(false); }); on('#headZ', 'input', (e) => { st.head.z = +e.target.value; refresh(false); });
 on('#invert', 'click', () => edit((m) => { m.sel = m.sel.map((x) => 1 - x); })); on('#unsel', 'click', () => edit((m) => { m.sel.fill(0); })); on('#keep', 'click', () => keepSel(true)); on('#drop', 'click', () => keepSel(false)); on('#inner', 'click', markInner); on('#half', 'click', half);
 on('#count', 'input', outs); on('#count', 'change', () => { if (live?.type === 'auto') doAuto(); }); on('#propose', 'click', doAuto); on('#hornGo', 'click', () => doHorn(true)); for (const i of ['#strips', '#turn', '#cross']) { on(i, 'input', outs); on(i, 'change', () => { outs(); if (live?.type === 'horn') doHorn(false); }); }
+on('#caps', 'change', () => { if (live?.type === 'horn') doHorn(false); });
+on('#pdf', 'click', makePdf); on('#svg', 'click', makeSvg); on('#bend', 'change', (e) => { push(); st.bend = e.target.checked; refresh(); }); for (const i of ['paper', 'bevel']) $$(`#${i} button`).forEach((b) => b.addEventListener('click', () => { push(); st[i] = b.dataset.v; refresh(); }));
 on('#clear', 'click', () => { if (st.mesh.S.size) edit((m) => { m.S.clear(); }); }); on('#tint', 'change', () => refresh(false)); on('#follow', 'change', () => preview());
 addEventListener('keydown', (e) => {
   if ($('#dlg').open) return; const k = e.key.toLowerCase(), typing = e.target.matches?.('input:not([type=range]):not([type=checkbox])');
@@ -301,4 +339,4 @@ let dragN = 0; addEventListener('dragenter', (e) => { e.preventDefault(); dragN+
 addEventListener('drop', (e) => { e.preventDefault(); dragN = 0; document.body.classList.remove('drop'); const f = e.dataTransfer.files[0]; if (f) { picks = { base: null, tip: null }; open(f); } });
 addEventListener('beforeunload', (e) => { if (dirty && st) e.preventDefault(); });
 $('#ver').textContent = __VER__; outs();
-if (__TEST__) window.__app = { get st() { return st; }, get info() { return info; }, view, M, go, setTool };
+if (__TEST__) window.__app = { get flat() { return flat; }, sheets, get st() { return st; }, get info() { return info; }, view, M, go, setTool };

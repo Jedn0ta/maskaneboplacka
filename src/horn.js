@@ -1,5 +1,5 @@
 // Režim Roh: najde osu od základny ke špičce a povede po ní švy jako pruhy.
-import { edgeMap, unkey, key, faceData, cutByField, dijkstra, pathGraph, pathTo, addPath, boundaryLoops, keepFaces, relaxSeams, pieces, mergeTiny, cloneMesh } from './mesh.js';
+import { edgeMap, unkey, key, faceData, dist, cutByField, dijkstra, pathGraph, pathTo, addPath, boundaryLoops, keepFaces, relaxSeams, pieces, mergeTiny, cloneMesh } from './mesh.js';
 
 const sub = (a, b) => [a[0] - b[0], a[1] - b[1], a[2] - b[2]], dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
 const cross = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
@@ -46,7 +46,6 @@ export function hornAxis(mesh, { base = null, tip = null } = {}) {
   let note = '';
   const bp = base === null ? null : at(m.P, base), tp = tip === null ? null : at(m.P, tip);
   const nearest = (p, list) => { let b = -1, d = Infinity; for (const v of list) { const e = Math.hypot(...sub(at(m.P, v), p)); if (e < d) { d = e; b = v; } } return [b, d]; };
-  const all = () => Array.from({ length: m.P.length / 3 }, (_, i) => i);
   const { lo, hi } = m.P.reduce((o, x, i) => { const d = i % 3; o.lo[d] = Math.min(o.lo[d], x); o.hi[d] = Math.max(o.hi[d], x); return o; }, { lo: [1e9, 1e9, 1e9], hi: [-1e9, -1e9, -1e9] });
   const diag = Math.hypot(...sub(hi, lo));
   let loops = boundaryLoops(m).filter((l) => l.len > diag * 0.08), loop = null;
@@ -62,18 +61,36 @@ export function hornAxis(mesh, { base = null, tip = null } = {}) {
       for (let f = 0; f < A.length; f++) if (!seen[f]) { const s = flatPatch(m, E, N, C, f, 14, diag * 0.008); let a = 0; for (const g of s) { a += A[g]; if (N[3 * g] * N[3 * f] + N[3 * g + 1] * N[3 * f + 1] + N[3 * g + 2] * N[3 * f + 2] > 0.995) seen[g] = 1; } if (a > ba) { ba = a; best = s; } }
     }
     const tot = A.reduce((s, x) => s + x, 0); let cut = 0; for (const f of best) cut += A[f];
+    // kulatý tvar bez dna (koule, vejce, dýně): pruhy povedou od pólu k pólu
+    const rim = bp ? null : boundaryLoops(keepFaces(m, (f) => !best.has(f)))[0];
+    if (!bp && (cut < tot * 0.035 || !rim || 4 * Math.PI * cut / rim.len ** 2 < 0.5)) return poles(m, diag, tp);
     if (cut > tot * 0.45) throw new Error('Základnu se nepodařilo najít. Vyber nástroj Základna a klikni na spodek rohu.');
     m = keepFaces(m, (f) => !best.has(f)); loop = boundaryLoops(m)[0]; note = 'Rovné dno jsem vynechal, u rohu zůstává otevřené.';
     if (!loop) throw new Error('Základnu se nepodařilo najít. Vyber nástroj Základna a klikni na spodek rohu.');
   }
+  return trace(m, loop.v, tp, note, false);
+}
+
+function poles(m, diag, tp) {
+  const nb = pathGraph(m), n = m.P.length / 3, far = (v) => { const { D } = dijkstra(nb, [v]); let b = v; for (let i = 0; i < n; i++) if (D[i] < Infinity && D[i] > D[b]) b = i; return [b, D[b], D]; };
+  let top = 0, bot = 0; for (let v = 0; v < n; v++) { if (m.P[3 * v + 1] > m.P[3 * top + 1]) top = v; if (m.P[3 * v + 1] < m.P[3 * bot + 1]) bot = v; }
+  const up = dijkstra(nb, [bot]).D[top], a = far(bot)[0], [b, long] = far(a);
+  if (long > up * 1.12 && !tp) { bot = a; top = b; } // protáhlý tvar: po jeho délce
+  const ax = trace(m, [bot], tp || at(m.P, top), '', true); ax.round = true; return ax;
+}
+
+function trace(m, start, tp, note, round) {
+  const nearest = (p) => { let b = -1, d = Infinity; for (let v = 0; v < m.P.length / 3; v++) { const e = Math.hypot(...sub(at(m.P, v), p)); if (e < d) { d = e; b = v; } } return b; };
+  const loop = { v: start, len: start.slice(1).reduce((s, v, i) => s + dist(m.P, start[i], v), 0) };
   const nb = pathGraph(m), geo = dijkstra(nb, loop.v).D;
   let t = -1;
-  if (tp) t = nearest(tp, all())[0]; else { let b = -1; for (let v = 0; v < geo.length; v++) if (geo[v] < Infinity && geo[v] > b) { b = geo[v]; t = v; } }
+  if (tp) t = nearest(tp); else { let b = -1; for (let v = 0; v < geo.length; v++) if (geo[v] < Infinity && geo[v] > b) { b = geo[v]; t = v; } }
   const len = geo[t];
   if (!(len > loop.len * 0.12)) throw new Error('Tvar je na režim Roh moc plochý. Použij kreslení švů.');
   const tipD = dijkstra(nb, [t]).D, zero = [], one = [];
   for (let v = 0; v < geo.length; v++) if (tipD[v] <= len * 0.03 || v === t) one.push(v);
   for (const v of loop.v) zero.push(v);
+  if (round) for (let v = 0; v < geo.length; v++) if (geo[v] <= len * 0.03 && geo[v] > 0) zero.push(v);
   const E = edgeMap(m), h = solveHarmonic(m, E, one, zero);
   // řezy kolem osy s rovnoměrným rozestupem
   const R = 48, bins = Array.from({ length: R }, () => []);
@@ -82,7 +99,7 @@ export function hornAxis(mesh, { base = null, tip = null } = {}) {
   const ring = (c) => { const s = [0, 0, 0]; let w = 0; for (let f = 0; f < m.T.length / 3; f++) { const pt = []; for (let i = 0; i < 3; i++) { const a = m.T[3 * f + i], b = m.T[3 * f + (i + 1) % 3]; if ((h[a] - c) * (h[b] - c) < 0) { const u = (c - h[a]) / (h[b] - h[a]); pt.push([0, 1, 2].map((d) => m.P[3 * a + d] + u * (m.P[3 * b + d] - m.P[3 * a + d]))); } } if (pt.length === 2) { const l = Math.hypot(...sub(pt[0], pt[1])); w += l; for (let d = 0; d < 3; d++) s[d] += l * (pt[0][d] + pt[1][d]) / 2; } } return { c: s.map((x) => x / (w || 1)), w }; };
   const rings = lev.map(ring);
   const s0 = [0, 0, 0]; let w0 = 0; for (let i = 1; i < loop.v.length; i++) { const a = at(m.P, loop.v[i - 1]), b = at(m.P, loop.v[i]), l = Math.hypot(...sub(a, b)); w0 += l; for (let d = 0; d < 3; d++) s0[d] += l * (a[d] + b[d]) / 2; }
-  let C = [s0.map((x) => x / w0), ...rings.map((r) => r.c), at(m.P, t)], H = [0, ...lev, 1];
+  let C = [round ? at(m.P, start[0]) : s0.map((x) => x / w0), ...rings.map((r) => r.c), at(m.P, t)], H = [0, ...lev, 1];
   for (let k = 0; k < 3; k++) C = C.map((c, i) => (i && i < C.length - 1 ? c.map((x, d) => 0.5 * x + 0.25 * (C[i - 1][d] + C[i + 1][d])) : c));
   const Tn = C.map((_, i) => unit(sub(C[Math.min(i + 1, C.length - 1)], C[Math.max(i - 1, 0)])));
   const pick = Math.abs(Tn[0][1]) < 0.8 ? [0, 1, 0] : [0, 0, 1];
@@ -90,7 +107,7 @@ export function hornAxis(mesh, { base = null, tip = null } = {}) {
   for (let i = 1; i < C.length; i++) { const n = Nn[i - 1]; Nn.push(unit(sub(n, Tn[i].map((x) => x * dot(n, Tn[i]))))); }
   const Bn = Tn.map((x, i) => cross(x, Nn[i]));
   const S = [0]; for (let i = 1; i < C.length; i++) S.push(S[i - 1] + Math.hypot(...sub(C[i], C[i - 1])));
-  return { m, h: Array.from(h), tip: t, C, H, N: Nn, B: Bn, len: S[S.length - 1], S, note, base: loop.v[0] };
+  return { m, h: Array.from(h), tip: t, C, H, N: Nn, B: Bn, len: S[S.length - 1], S, note, base: loop.v[0], round };
 }
 
 const frameAt = (ax, h) => {
@@ -100,7 +117,7 @@ const frameAt = (ax, h) => {
   return { c: mix(ax.C), n: mix(ax.N), b: mix(ax.B), s: ax.S[i] + t * (ax.S[j] - ax.S[i]) };
 };
 
-export function hornStrips(ax, { strips = 4, turn = 0, cross: nc = 0 }, project) {
+export function hornStrips(ax, { strips = 4, turn = 0, cross: nc = 0, caps = false }, project) {
   let m = cloneMesh(ax.m); const h = ax.h.slice();
   const angle = () => { const a = new Float64Array(m.P.length / 3); for (let v = 0; v < a.length; v++) { const f = frameAt(ax, h[v]), d = sub(at(m.P, v), f.c); a[v] = Math.atan2(dot(d, f.b), dot(d, f.n)); } return a; };
   for (let k = 0; k < strips; k++) {
@@ -108,7 +125,7 @@ export function hornStrips(ax, { strips = 4, turn = 0, cross: nc = 0 }, project)
     m = cutByField(m, F, { mark: false, mask: (f) => G[T[3 * f]] > 0.25 && G[T[3 * f + 1]] > 0.25 && G[T[3 * f + 2]] > 0.25, attrs: [h] });
     // šev = jedna souvislá cesta od okraje ke špičce; po vyříznuté čáře jde skoro zadarmo
     const nb = pathGraph(m).map((L, v) => L.map(([u, w]) => [u, m.line.has(key(u, v)) ? w * 0.02 : w]));
-    const b = angle(), rim = boundaryLoops(m).flatMap((l) => l.v).filter((v) => h[v] < 1e-9), off = (v) => 1 - Math.cos(b[v] - p);
+    const b = angle(), rim = ax.round ? [ax.base] : boundaryLoops(m).flatMap((l) => l.v).filter((v) => h[v] < 1e-9), off = (v) => 1 - Math.cos(b[v] - p);
     const start = rim.reduce((x, v) => (off(v) < off(x) ? v : x), rim[0]), r = dijkstra(nb, [start], { to: new Set([ax.tip]) });
     if (r.end >= 0) addPath(m, pathTo(r.prev, r.end));
   }
@@ -116,6 +133,11 @@ export function hornStrips(ax, { strips = 4, turn = 0, cross: nc = 0 }, project)
     const s = ax.len * k / (nc + 1) * (nc === 1 ? 1.05 : 1); let i = 0; while (ax.S[i + 1] < s) i++;
     const c = ax.H[i] + (s - ax.S[i]) / (ax.S[i + 1] - ax.S[i]) * (ax.H[i + 1] - ax.H[i]);
     m = cutByField(m, h.map((x) => x - c), { attrs: [h] });
+  }
+  if (caps && ax.round) for (const s of [ax.len * 0.06, ax.len * 0.94]) { // kolečka na pólech
+    let i = 0; while (ax.S[i + 1] < s) i++; const c = ax.H[i] + (s - ax.S[i]) / (ax.S[i + 1] - ax.S[i]) * (ax.H[i + 1] - ax.H[i]);
+    m = cutByField(m, h.map((x) => x - c), { attrs: [h] }); const low = s < ax.len / 2;
+    for (const k of [...m.S]) if (!m.line.has(k)) { const [a, b] = unkey(k), x = (h[a] + h[b]) / 2; if (low ? x < c : x > c) m.S.delete(k); }
   }
   m = { P: m.P, T: m.T, S: m.S, sel: m.sel };
   mergeTiny(m, 0.004);

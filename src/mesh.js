@@ -479,9 +479,14 @@ export function pieces(m) {
     if (L.length === 1) info[id[L[0]]].open += l;
     if (!w || L.length < 2) continue;
     const s = new Set(L.map((f) => id[f]));
-    if (s.size < 2) { if (m.S.has(k)) dangling.add(k); continue; }
+    if (s.size < 2) continue;
     for (const x of s) for (const y of s) if (x !== y) info[x].nb.set(y, (info[x].nb.get(y) || 0) + l);
   }
+  // volné konce: odloupávat od vrcholů, kde šev nikam nepokračuje
+  const g = new Map(), bd = new Set(); for (const [k, L] of E) if (L.length !== 2) { const [a, b] = unkey(k); bd.add(a); bd.add(b); }
+  for (const k of m.S) { const [a, b] = unkey(k); (g.get(a) || g.set(a, new Set()).get(a)).add(b); (g.get(b) || g.set(b, new Set()).get(b)).add(a); }
+  const ends = [...g].filter(([v, x]) => x.size === 1 && !bd.has(v)).map(([v]) => v);
+  while (ends.length) { const v = ends.pop(), x = g.get(v); if (x.size !== 1 || bd.has(v)) continue; const u = [...x][0]; x.delete(u); g.get(u).delete(v); dangling.add(key(u, v)); if (g.get(u).size === 1) ends.push(u); }
   // nedokončený šev díl nerozděluje, takže se do tvaru dílu nepočítá
   for (const k of dangling) wall.delete(k);
   for (const [k, L] of E) if (wall.has(k) || L.length === 1) for (const f of L) info[id[f]].E2++; else info[id[L[0]]].E2++;

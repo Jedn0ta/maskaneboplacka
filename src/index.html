@@ -12,7 +12,7 @@
 <header>
   <h1>Maska nebo placka</h1>
   <nav id="steps" aria-label="Postup">
-    <button data-go="model" aria-current="step">Model</button><button data-go="size">Velikost</button><button data-go="part">Část</button><button data-go="seams">Švy</button>
+    <button data-go="model" aria-current="step">Model</button><button data-go="size">Velikost</button><button data-go="part">Část</button><button data-go="seams">Švy</button><button data-go="flat">Střih</button>
   </nav>
   <div class="file">
     <button id="undo" disabled title="Ctrl+Z">Zpět</button><button id="redo" disabled title="Ctrl+Y">Vpřed</button>
@@ -26,7 +26,8 @@
       <h2>Model</h2>
       <button class="main" id="pick">Vybrat 3D model</button>
       <p class="note" id="pickNote">OBJ, STL nebo GLB. Soubor můžeš i přetáhnout do okna. Zůstane v tvém počítači, nikam se neposílá.</p>
-      <div class="row"><button data-sample="horn">Ukázka: roh</button><button data-sample="mask">Ukázka: maska</button></div>
+      <h3>Nebo zkus ukázku</h3>
+      <div class="row"><button data-sample="mask">Maska</button><button data-sample="horn">Roh</button><button data-sample="ball">Koule</button></div>
       <div class="needs">
         <label class="sl">Věrnost tvaru <output id="detailOut"></output><input type="range" id="detail" min="0" max="100" value="90"></label>
         <div class="ends"><span>hranatý</span><span>věrný</span></div>
@@ -76,29 +77,44 @@
     </section>
     <section data-for="seams">
       <h2>Švy</h2>
-      <div class="pick" id="mode"><button data-v="free">Maska, volný tvar</button><button data-v="horn">Roh</button></div>
+      <div class="pick" id="mode"><button data-v="free">Maska, volný tvar</button><button data-v="horn">Roh, koule</button></div>
       <div data-mode="free">
         <label class="sl">Počet dílů <output id="countOut"></output><input type="range" id="count" min="2" max="40" value="14"></label>
         <button class="main" id="propose">Navrhnout švy</button>
         <p class="note">Návrh nahradí dosavadní švy. Potom si je uprav rukou.</p>
       </div>
       <div data-mode="horn">
-        <label class="sl">Počet pruhů <output id="stripsOut"></output><input type="range" id="strips" min="3" max="6" value="4"></label>
+        <label class="sl">Počet pruhů <output id="stripsOut"></output><input type="range" id="strips" min="3" max="12" value="4"></label>
         <label class="sl">Natočení švů <output id="turnOut"></output><input type="range" id="turn" min="0" max="119" value="45"></label>
         <label class="sl">Příčné řezy <output id="crossOut"></output><input type="range" id="cross" min="0" max="2" value="0"></label>
-        <button class="main" id="hornGo">Rozdělit roh</button>
-        <p class="note">Základnu a špičku najdu sám. Když se netrefím, ukaž je nástrojem a klikni.</p>
+        <label class="chk" id="capsRow"><input type="checkbox" id="caps" checked> Koule: kolečka na koncích</label>
+        <button class="main" id="hornGo">Rozdělit na pruhy</button>
+        <p class="note">Roh se dělí od základny ke špičce, koule od vrchu dolů. Základnu a špičku najdu sám, nebo je ukaž nástrojem.</p>
         <div class="tools" data-tools><button data-tool="base">Základna</button><button data-tool="tip">Špička</button></div>
       </div>
       <h3>Úpravy rukou</h3>
       <div class="tools" data-tools><button data-tool="look">Prohlížet</button><button data-tool="draw">Kreslit šev</button><button data-tool="erase">Smazat šev</button></div>
       <label class="chk"><input type="checkbox" id="follow" checked> Šev se drží hran tvaru</label>
       <button id="clear">Smazat všechny švy</button>
+      <button class="main" data-go="flat">Dál na střih</button>
+    </section>
+    <section data-for="flat">
+      <h2>Střih</h2>
+      <h3>Papír</h3>
+      <div class="pick" id="paper"><button data-v="A4">A4</button><button data-v="A3">A3</button><button data-v="Letter">US Letter</button></div>
+      <button class="main" id="pdf">Stáhnout PDF k tisku</button>
+      <button id="svg">Stáhnout SVG</button>
+      <p class="note" id="sheetNote"></p>
+      <h3>Úkosy</h3>
+      <div class="pick" id="bevel"><button data-v="exact">Přesný úhel</button><button data-v="45">Jen 45°</button></div>
+      <p class="note">Přesný úhel dělí šikminu na oba díly. Jen 45° je jednodušší na řezání, menší úhly se řežou kolmo.</p>
+      <label class="chk"><input type="checkbox" id="bend"> Počítat s ohybem pěny</label>
+      <p class="note">Ohnutá pěna drží délku uprostřed tloušťky. Bez toho by kulaté díly vyšly o kousek větší.</p>
     </section>
   </aside>
   <div id="stage">
-    <svg id="ink" aria-hidden="true"><polygon id="lassoP"/><line id="sliceL"/></svg>
-    <div id="labels"></div>
+    <canvas id="paperview" aria-label="Rozvržení dílů na listy"></canvas>
+    <div id="three"><svg id="ink" aria-hidden="true"><polygon id="lassoP"/><line id="sliceL"/></svg><div id="labels"></div></div>
     <div id="hello"><p>Nahraj 3D model masky, helmy nebo rohu a rozděl ho švy na díly z pěny.</p></div>
     <div id="views"><button data-view="0,0.12,1">Zepředu</button><button data-view="1,0.12,0.05">Z boku</button><button data-view="0,0.12,-1">Zezadu</button><button data-view="0,1,0.02">Shora</button><label class="chk"><input type="checkbox" id="tint"> Barevně</label></div>
     <p id="hint" role="status"></p>
@@ -116,8 +132,8 @@
   <h2>O aplikaci</h2>
   <div class="in">
     <p>Maska nebo placka, verze <span id="ver"></span>. ONOSETO, Praha.</p>
-    <p>Zatím umí načíst model, nastavit velikost, vybrat část a rozdělit ji švy na díly. Rozložení do roviny a tisk střihu se připravují.</p>
-    <p>Značky na švech jsou přibližně po 45 mm. V hotovém střihu ukážou, které body se při lepení potkají.</p>
+    <p>Z 3D modelu udělá střih na masku, helmu, roh nebo jiný díl z EVA pěny a připraví ho k tisku ve skutečné velikosti.</p>
+    <p>Značky na švech jsou přibližně po 45 mm a při lepení se musí potkat. Údaj +3 mm znamená, že je hrana o tolik delší a má se k sousední vmáčknout.</p>
     <h3>Ovládání</h3>
     <p>Levé tlačítko otáčí modelem, pravé posouvá, kolečko přibližuje. Při kreslení otáčíš pravým tlačítkem nebo tažením vedle modelu. Na dotyku otáčíš jedním prstem vedle modelu, dvěma prsty posouváš a přibližuješ.</p>
     <p>Ctrl+Z zpět, Ctrl+Y vpřed, Ctrl+S uložit, Enter dokončí šev, Esc ho zruší.</p>

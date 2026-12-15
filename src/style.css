@@ -24,7 +24,7 @@ header button:hover:not(:disabled){border-color:#9aa7a6}
 main{flex:1;display:flex;min-height:0}
 aside{width:272px;flex:none;background:var(--pan);overflow:auto;scrollbar-width:thin}
 #left{border-right:1px solid var(--line)}#right{width:228px;border-left:1px solid var(--line);display:none;flex-direction:column}
-[data-step=seams] #right{display:flex}
+[data-step=seams] #right,[data-step=flat] #right{display:flex}
 aside h2,dialog h2{font-size:16px;font-weight:600;background:var(--mat);color:#fff;padding:7px 14px}
 h3{font-size:15px;font-weight:600;margin-top:8px}
 section{display:none;flex-direction:column;gap:9px}
@@ -32,7 +32,7 @@ section>*:not(h2){margin-left:14px;margin-right:14px}
 section>button.main,section>button{width:auto}
 section>*:last-child{margin-bottom:18px}
 section h2{margin-bottom:4px}
-[data-step=model] [data-for=model],[data-step=size] [data-for=size],[data-step=part] [data-for=part],[data-step=seams] [data-for=seams]{display:flex}
+[data-step=model] [data-for=model],[data-step=size] [data-for=size],[data-step=part] [data-for=part],[data-step=seams] [data-for=seams],[data-step=flat] [data-for=flat]{display:flex}
 .needs,[data-mode],.headpos{display:flex;flex-direction:column;gap:9px}
 .empty .needs{display:none}
 .note{font-size:13.5px;color:var(--soft);line-height:1.35}
@@ -48,7 +48,8 @@ input[type=range]{width:100%;margin:5px 0 0;accent-color:var(--mat);height:20px;
 .tools [aria-pressed=true]{background:var(--mark);border-color:#a87c05;font-weight:600}
 .chk{display:flex;align-items:center;gap:8px;cursor:pointer}.chk input{width:17px;height:17px;accent-color:var(--mat);margin:0}
 #stage{flex:1;position:relative;min-width:0;overflow:hidden;touch-action:none}
-#stage canvas{display:block;touch-action:none}
+#three{position:absolute;inset:0}#stage canvas{display:block;touch-action:none}#paperview{display:none!important;position:absolute;inset:0;width:100%;height:100%;cursor:grab}
+[data-step=flat] #paperview{display:block!important}[data-step=flat] #three{inset:auto 10px 10px auto;width:310px;height:270px;border:1px solid var(--ink)}[data-step=flat] #labels b{min-width:21px;height:21px;margin:-10px 0 0 -10px;font-size:11px;padding:0 3px}[data-step=flat] #views{display:none}
 #stage[data-cursor=cross] canvas{cursor:crosshair}
 #ink{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
 #lassoP{fill:rgba(242,184,27,.18);stroke:#a87c05;stroke-width:2}#sliceL{stroke:#c2410c;stroke-width:3}
@@ -81,6 +82,6 @@ dialog .in{padding:14px;display:grid;gap:9px}
   #steps{order:3;width:100%}#steps button{flex:1;padding:8px 4px}
   main{flex-direction:column}#stage{order:-1;flex:none;height:46dvh}
   aside,#right{width:100%;border:0}#left{flex:1;min-height:0}
-  [data-step=seams] main{overflow:auto}[data-step=seams] #left,[data-step=seams] #right{flex:none}[data-step=seams] #stage{position:sticky;top:0;z-index:2}[data-step=seams] aside{overflow:visible}
+  [data-step=seams] main,[data-step=flat] main{overflow:auto}[data-step=seams] #left,[data-step=seams] #right,[data-step=flat] #left,[data-step=flat] #right{flex:none}[data-step=seams] #stage,[data-step=flat] #stage{position:sticky;top:0;z-index:2}[data-step=seams] aside,[data-step=flat] aside{overflow:visible}[data-step=flat] #three{width:132px;height:120px;inset:auto 6px 6px auto}[data-step=flat] #labels{display:none}[data-step=flat] #hint{display:none}#steps button{padding:8px 2px!important}
   button,.num input{min-height:40px}#views button,#views .chk{min-height:32px;padding:3px 7px}#hello p{font-size:19px}
 }
