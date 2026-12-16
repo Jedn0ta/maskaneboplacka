@@ -38,14 +38,14 @@ export class View {
 
   // Nová topologie: jemná síť + kostra
   load(fine, cage) {
-    this.fine = fine; const { T, P } = fine.mesh, n = T.length; this.inc = Array.from({ length: P.length / 3 }, () => []); for (let i = 0; i < n; i++) this.inc[T[i]].push((i / 3) | 0);
+    this.fine = fine; this.glued = null; const { T, P } = fine.mesh, n = T.length; this.inc = Array.from({ length: P.length / 3 }, () => []); for (let i = 0; i < n; i++) this.inc[T[i]].push((i / 3) | 0);
     const g = new THREE.BufferGeometry(); for (const a of ['position', 'normal', 'color']) g.setAttribute(a, new THREE.BufferAttribute(new Float32Array(3 * n), 3));
     if (this.mesh) { this.mesh.geometry.dispose(); this.g.remove(this.mesh); this.tw.remove(this.ghost); } this.mesh = new THREE.Mesh(g, this.foam); this.ghost = new THREE.Mesh(g, this.foam); for (const m of [this.mesh, this.ghost]) { m.raycast = acceleratedRaycast; m.frustumCulled = false; } this.g.add(this.mesh); this.tw.add(this.ghost);
     this.wireOf = new Map(); for (const [k, o] of fine.wire) (this.wireOf.get(o) || this.wireOf.set(o, []).get(o)).push(k); this.move(cage, true);
   }
   // Jen posunuté body
   move(cage, settle = false) {
-    this.cage = cage; const { T, P } = this.fine.mesh, n = T.length / 3, g = this.mesh.geometry, pos = g.attributes.position.array, nor = g.attributes.normal.array, fn = new Float32Array(3 * n), ln = new Float32Array(n);
+    this.cage = cage; const { T } = this.fine.mesh, P = this.glued || this.fine.mesh.P, n = T.length / 3, g = this.mesh.geometry, pos = g.attributes.position.array, nor = g.attributes.normal.array, fn = new Float32Array(3 * n), ln = new Float32Array(n);
     for (let f = 0; f < n; f++) { const a = 3 * T[3 * f], b = 3 * T[3 * f + 1], c = 3 * T[3 * f + 2], ux = P[b] - P[a], uy = P[b + 1] - P[a + 1], uz = P[b + 2] - P[a + 2], vx = P[c] - P[a], vy = P[c + 1] - P[a + 1], vz = P[c + 2] - P[a + 2]; fn[3 * f] = uy * vz - uz * vy; fn[3 * f + 1] = uz * vx - ux * vz; fn[3 * f + 2] = ux * vy - uy * vx; ln[f] = Math.hypot(fn[3 * f], fn[3 * f + 1], fn[3 * f + 2]) || 1; }
     this.vn = new Float32Array(P.length);
     for (let i = 0; i < 3 * n; i++) { const v = 3 * T[i], f = (i / 3) | 0, j = 3 * i; pos[j] = P[v]; pos[j + 1] = P[v + 1]; pos[j + 2] = P[v + 2]; let x = 0, y = 0, z = 0; for (const h of this.inc[T[i]]) if ((fn[3 * f] * fn[3 * h] + fn[3 * f + 1] * fn[3 * h + 1] + fn[3 * f + 2] * fn[3 * h + 2]) / ln[f] / ln[h] > 0.94) { x += fn[3 * h]; y += fn[3 * h + 1]; z += fn[3 * h + 2]; } const l = Math.hypot(x, y, z) || 1; nor[j] = x / l; nor[j + 1] = y / l; nor[j + 2] = z / l; this.vn[v] += fn[3 * f]; this.vn[v + 1] += fn[3 * f + 1]; this.vn[v + 2] += fn[3 * f + 2]; }
@@ -61,10 +61,10 @@ export class View {
     const par = this.fine.par; for (let i = 0; i < par.length; i++) { const f = 3 * par[i]; for (let j = 0; j < 3; j++) c.setXYZ(3 * i + j, col[f], col[f + 1], col[f + 2]); } c.needsUpdate = true;
     for (const L of Object.values(this.D)) for (const d of L) d.material.depthTest = !o.xray; this.lines(); this.draw();
   }
-  seg(out, a, b, l = 0.3) { const P = this.fine.mesh.P, h = l / this.o.scale; for (const v of [a, b]) for (let d = 0; d < 3; d++) out.push(P[3 * v + d] + h * this.vn[3 * v + d]); }
+  seg(out, a, b, l = 0.3) { const P = this.glued || this.fine.mesh.P, h = l / this.o.scale; for (const v of [a, b]) for (let d = 0; d < 3; d++) out.push(P[3 * v + d] + h * this.vn[3 * v + d]); }
   wires(keys, l = 0.3) { const a = []; for (const k of keys) for (const q of this.wireOf.get(k) || []) { this.seg(a, ...unkey(q), l); this.seg(a, ...unkey(q), -l); } return a; }
   // Poloha bodu kostry na povrchu (body kostry mají v jemné síti stejné číslo)
-  at(v) { const P = this.fine.mesh.P; return [P[3 * v], P[3 * v + 1], P[3 * v + 2]]; }
+  at(v) { const P = this.glued || this.fine.mesh.P; return [P[3 * v], P[3 * v + 1], P[3 * v + 2]]; }
   dotsOf(V) { const a = [], h = 0.5 / this.o.scale; for (const v of V) { const p = this.at(v); a.push(p[0] + h * this.vn[3 * v], p[1] + h * this.vn[3 * v + 1], p[2] + h * this.vn[3 * v + 2]); } return a; }
   lines() {
     const { cage: c, o } = this, E = edgeMap(c), W = [], R = [], Hh = [], ok = [], bad = []; for (const [k, L] of E) { if (c.S.has(k)) (o.pc.loose.has(k) ? bad : ok).push(k); else if (L.length === 1) R.push(k); else if (c.H.has(k)) Hh.push(k); else W.push(k); if (c.S.has(k) && c.H.has(k)) Hh.push(k); }
@@ -72,7 +72,7 @@ export class View {
     const V = o.show.dots ? [...new Set(c.T)] : []; this.setDots('dots', this.dotsOf(o.sel.mode === 'v' ? V.filter((v) => !o.sel.set.has(v)) : V)); this.setDots('dsel', o.sel.mode === 'v' ? this.dotsOf(o.sel.set) : []); this.ticks();
   }
   ticks() {
-    const o = this.o, out = [], m = this.fine.mesh, s = o.scale, P = m.P; if (!o.show.tick) return this.setLine('tick', []);
+    const o = this.o, out = [], m = this.fine.mesh, s = o.scale, P = this.glued || m.P; if (!o.show.tick) return this.setLine('tick', []);
     const bd = new Set(); for (const [k, L] of edgeMap(m)) if (L.length === 1) for (const v of unkey(k)) bd.add(v);
     for (const ln of seamLines(m.S, bd)) { const A = [0]; for (let i = 1; i < ln.length; i++) A.push(A[i - 1] + dist(P, ln[i - 1], ln[i]) * s); const L = A.at(-1), n = L < 30 ? 0 : Math.max(1, Math.round(L / 45) - 1); let j = 0;
       for (let q = 1; q <= n; q++) { const x = L * q / (n + 1); while (A[j + 1] < x) j++; const a = ln[j], b = ln[j + 1], t = (x - A[j]) / (A[j + 1] - A[j] || 1), g = (Q) => [0, 1, 2].map((d) => Q[3 * a + d] + t * (Q[3 * b + d] - Q[3 * a + d])), p = g(P), N = g(this.vn), u = [0, 1, 2].map((d) => P[3 * ln[Math.min(ln.length - 1, j + 2)] + d] - P[3 * ln[Math.max(0, j - 1)] + d]), w = [N[1] * u[2] - N[2] * u[1], N[2] * u[0] - N[0] * u[2], N[0] * u[1] - N[1] * u[0]], l = Math.hypot(...w) || 1; for (const y of [1, -1]) for (const z of [-1, 1]) for (let d = 0; d < 3; d++) out.push(p[d] + z * 4 / s * w[d] / l + y * 0.6 / s * N[d]); } }
@@ -104,7 +104,7 @@ export class View {
   along(start, dir, x, y) { const r = this.aim(x, y), d = dir.clone().normalize(), w = start.clone().sub(r.origin), b = d.dot(r.direction), q = 1 - b * b; return q < 1e-4 ? 0 : (b * r.direction.dot(w) - d.dot(w)) / q / this.o.scale; }
   look(p) { return this.g.worldToLocal(this.cam.position.clone()).sub(new THREE.Vector3(...p)).negate().normalize().toArray(); }
 
-  bounds() { const w = new THREE.Box3(), P = this.fine.mesh.P, v = new THREE.Vector3(); for (let i = 0; i < P.length; i += 3) for (const tw of this.sides()) { v.set(P[i], P[i + 1], P[i + 2]); if (tw) v.setComponent(this.o.sym.axis, 2 * this.o.sym.at - v.getComponent(this.o.sym.axis)); w.expandByPoint(this.g.localToWorld(v)); } if (this.head?.visible) w.union(new THREE.Box3().setFromObject(this.head)); return w; }
+  bounds() { const w = new THREE.Box3(), P = this.glued || this.fine.mesh.P, v = new THREE.Vector3(); for (let i = 0; i < P.length; i += 3) for (const tw of this.sides()) { v.set(P[i], P[i + 1], P[i + 2]); if (tw) v.setComponent(this.o.sym.axis, 2 * this.o.sym.at - v.getComponent(this.o.sym.axis)); w.expandByPoint(this.g.localToWorld(v)); } if (this.head?.visible) w.union(new THREE.Box3().setFromObject(this.head)); return w; }
   fit(dir = null, box = null, pad = 0.96) { if (!this.mesh) return; const w = box || this.bounds(), c = w.getCenter(new THREE.Vector3()), R = Math.max(12, w.getSize(new THREE.Vector3()).length() / 2), D = R / Math.sin(this.cam.fov * Math.PI / 360) / Math.min(1, this.cam.aspect) * pad, d = dir ? new THREE.Vector3(...dir) : this.cam.position.clone().sub(this.ctl.target); d.normalize(); this.ctl.target.copy(c); this.cam.position.copy(c).addScaledVector(d, D); this.cam.near = D / 60; this.cam.far = D * 14; this.cam.updateProjectionMatrix(); this.ctl.update(); this.draw(); }
   zoom(f) { this.cam.position.sub(this.ctl.target).multiplyScalar(1 / f).add(this.ctl.target); this.ctl.update(); this.draw(); }
   focus(pts) { const b = new THREE.Box3(); for (const p of pts) b.expandByPoint(this.world(p)); this.fit(null, b, 1.8); }

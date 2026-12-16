@@ -59,7 +59,7 @@ export function drawPiece(flat, p, angle, o) {
       // lícovací značky
       sd.mark.slice(1, -1).forEach((x) => { const q = at(x), l = depth(q.p[0] + q.n[0] * 4, q.p[1] + q.n[1] * 4) > 1.5 ? 6 : depth(q.p[0] + q.n[0] * 2.5, q.p[1] + q.n[1] * 2.5) > 1 ? 4 : 2; out.push(bar(q, -0.9, l, l > 3 ? 0.95 : 0.6)); for (const d of [0.3, 0.8]) taken.push([q.p[0] + q.n[0] * l * d, q.p[1] + q.n[1] * l * d, 0.9]); });
       // rozdíly délek: píše se na delší hranu
-      c.seg.forEach((z, i) => { const d = me ? z.diff : -z.diff; if (d >= 0.95) items.push({ key: key + 'd' + i, at, s: (sd.mark[i] + sd.mark[i + 1]) / 2, span: sd.mark[i + 1] - sd.mark[i], r: 3.5, kind: 'ease', t: '+' + Math.round(d) + ' mm' }); });
+      c.seg.forEach((z, i) => { const d = me ? z.diff : -z.diff; if (d < 0.95) return; { const s0 = sd.mark[i] + 2.2, s1 = sd.mark[i + 1] - 2.2, l = s1 - s0, W = []; if (l > 5) { const n = Math.max(2, Math.round(l / 3.4)); for (let k = 0; k <= 6 * n; k++) { const q = at(s0 + l * k / (6 * n)), h = 1.15 + 0.6 * Math.sin(k / 6 * 2 * Math.PI); W.push([q.p[0] + q.n[0] * h, q.p[1] + q.n[1] * h]); } out.push(line(W, '#b3260f', 0.25, { o: 'znacky' })); } } items.push({ key: key + 'd' + i, at, s: (sd.mark[i] + sd.mark[i + 1]) / 2, span: sd.mark[i + 1] - sd.mark[i], r: 3.5, kind: 'ease', t: '+' + Math.round(d) + ' mm' }); });
       const len = A[A.length - 1], n = Math.max(1, Math.round(len / 220)); if (c.mid && len < 14) continue; for (let i = 0; i < n; i++) items.push({ key: i ? key + 'n' + i : key, at, s: len * (i + 0.5) / n, span: len / n, r: c.mid ? 4.6 : 3.3, kind: c.mid ? 'twin' : 'nb', t: c.mid ? 'zrcadlo' : o.name(other.piece) + (c.letter || '') });
     }
   }

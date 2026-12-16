@@ -42,3 +42,8 @@ test('směr plošek: otočená otevřená polokoule se srovná ven', () => {
 test('svaření bodů: trojúhelníky bez společných vrcholů se spojí', () => {
   const b = box(), P = [], T = []; for (const v of b.T) { T.push(P.length / 3); P.push(b.P[3 * v] + (P.length % 7) * 1e-6, b.P[3 * v + 1], b.P[3 * v + 2]); } const w = M.weld(P, T, 1e-3); assert.equal(w.P.length / 3, 8); assert.equal(w.T.length / 3, 12);
 });
+
+test('jehly: proužek bez šířky zmizí, zbytek zůstane celý', () => {
+  const m = M.orient(M.makeMesh([0, 0, 0, 10, 0, 0, 10, 10, 0, 0, 10, 0, 5, 0.01, 0], [0, 4, 3, 4, 1, 2, 4, 2, 3, 0, 1, 4])), r = M.trimNeedles(m, 0.07, () => false);
+  assert.ok(r.T.length < m.T.length); assert.ok(Math.abs(M.faceData(r).A.reduce((a, b) => a + b, 0) - 100) < 0.6); assert.ok([...M.edgeMap(r).values()].every((L) => L.length <= 2));
+});

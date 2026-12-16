@@ -8,7 +8,7 @@ export const unkey = (k) => [Math.floor(k / K), k % K];
 export const makeMesh = (P, T) => ({
   P: Float64Array.from(P), T: Uint32Array.from(T), S: new Set(), H: new Set(), sel: new Uint8Array(T.length / 3),
 });
-export const cloneMesh = (m) => ({ P: m.P.slice(), T: m.T.slice(), S: new Set(m.S), H: new Set(m.H), sel: m.sel.slice() });
+export const cloneMesh = (m) => ({ P: m.P.slice(), T: m.T.slice(), S: new Set(m.S), H: new Set(m.H), sel: m.sel.slice(), sharp: m.sharp });
 
 export function edgeMap(m) {
   const E = new Map(), T = m.T;
@@ -148,6 +148,8 @@ export function orient(m) {
       const P = m.P, c = [0, 0, 0]; let v = 0;
       for (const f of part) for (let i = 0; i < 3; i++) for (let d = 0; d < 3; d++) c[d] += P[3 * T[3 * f + i] + d] / part.length / 3;
       for (const f of part) { const [x, y, z] = [0, 1, 2].map((i) => [0, 1, 2].map((d) => P[3 * T[3 * f + i] + d] - c[d])); v += x[0] * (y[1] * z[2] - y[2] * z[1]) - x[1] * (y[0] * z[2] - y[2] * z[0]) + x[2] * (y[0] * z[1] - y[1] * z[0]); }
+      // skoro plochý plát nemá jasný vnitřek, ten se otočí čelem dopředu
+      let area = 0, nz = 0; for (const f of part) { const [x, y, z] = [0, 1, 2].map((i) => [0, 1, 2].map((d) => P[3 * T[3 * f + i] + d])), u = y.map((q, d) => q - x[d]), w = z.map((q, d) => q - x[d]), n = [u[1] * w[2] - u[2] * w[1], u[2] * w[0] - u[0] * w[2], u[0] * w[1] - u[1] * w[0]]; area += Math.hypot(...n); nz += n[2]; } if (Math.abs(v) < 0.12 * area ** 1.5 && Math.abs(nz) > 0.45 * area) v = nz;
       if (v < 0) for (const f of part) { const t = T[3 * f + 1]; T[3 * f + 1] = T[3 * f + 2]; T[3 * f + 2] = t; }
     }
   }
@@ -253,6 +255,27 @@ export function flipEdges(m, maxDeg = 10) {
   }
   return cnt;
 }
+
+// Tenké trojúhelníky nemají spolehlivý směr a po vyklenutí by dělaly záhyby: otočí se hrana, stáhne krátká hrana, nebo se okrajová tříska vynechá.
+// fixed(v): bod, který se nesmí posunout (osa souměrnosti)
+export function trimNeedles(m, frac = 0.07, fixed = () => false) {
+  let { P, T } = m; P = Float64Array.from(P); const at = (v) => [P[3 * v], P[3 * v + 1], P[3 * v + 2]], height = (a, b, c) => { const n = cross3(sub3(at(b), at(a)), sub3(at(c), at(a))), l = Math.max(dist(P, a, b), dist(P, b, c), dist(P, c, a)); return l ? Math.hypot(...n) / l : 0; };
+  for (let it = 0; it < 60; it++) {
+    const q = { P, T, S: new Set(), H: new Set(), sel: new Uint8Array(T.length / 3) }; if (it < 3) flipEdges(q, 14); const E = edgeMap(q); let avg = 0; for (const k of E.keys()) avg += dist(P, ...unkey(k)) / E.size; const rim = new Set(); for (const [k, L] of E) if (L.length !== 2) for (const v of unkey(k)) rim.add(v);
+    let hit = false; const order = Array.from({ length: T.length / 3 }, (_, f) => [height(T[3 * f], T[3 * f + 1], T[3 * f + 2]), f]).filter((x) => x[0] < frac * avg).sort((x, y) => x[0] - y[0]);
+    for (const [, f] of order) {
+      const V = [0, 1, 2].map((j) => T[3 * f + j]), es = [0, 1, 2].map((j) => [V[j], V[(j + 1) % 3], V[(j + 2) % 3]]).map(([a, b, c]) => ({ a, b, c, l: dist(P, a, b) })).sort((x, y) => x.l - y.l), s = es[0], g = es[2];
+      if (s.l < 0.3 * g.l) { // jehla: krátká hrana se stáhne do jednoho bodu
+        let { a, b } = s; const w = (v) => (fixed(v) ? 4 : 0) + (rim.has(v) ? 2 : 0); if (w(b) > w(a)) [a, b] = [b, a]; if (w(a) && w(a) === w(b) && E.get(key(a, b)).length === 2) continue; const R = []; for (let i = 0; i < T.length; i += 3) { const t = [T[i], T[i + 1], T[i + 2]].map((v) => (v === b ? a : v)); if (new Set(t).size === 3) R.push(...t); } const bad = [...edgeMap({ T: Uint32Array.from(R) }).values()].some((L) => L.length > 2); if (bad) continue; T = Uint32Array.from(R); hit = true; break;
+      }
+      const L = E.get(key(g.a, g.b)); if (L.length === 1) { if (rim.has(g.c) || (fixed(g.a) && fixed(g.b))) continue; T = Uint32Array.from(Array.from(T).filter((_, i) => ((i / 3) | 0) !== f)); hit = true; break; } // tříska na okraji
+      if (L.length !== 2) continue; const h = L[0] === f ? L[1] : L[0], d = [0, 1, 2].map((j) => T[3 * h + j]).find((v) => v !== g.a && v !== g.b); if (d === undefined || E.has(key(g.c, d))) continue; if (Math.min(height(g.a, d, g.c), height(d, g.b, g.c)) <= height(g.a, g.b, g.c) * 1.3) continue; const N = T.slice(); N.set([g.a, d, g.c], 3 * f); N.set([d, g.b, g.c], 3 * h); T = N; hit = true; break;
+    }
+    if (!hit && it >= 3) break;
+  }
+  return compact(makeMesh(P, T));
+}
+const sub3 = (a, b) => [a[0] - b[0], a[1] - b[1], a[2] - b[2]], cross3 = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
 
 export function vertexFaces(m) {
   const n = m.P.length / 3, st = new Uint32Array(n + 1);

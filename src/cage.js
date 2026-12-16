@@ -1,6 +1,6 @@
 // Kostra (stovky trojúhelníků) ze zdrojového modelu a jemný povrch odvozený z kostry
 import { MeshoptSimplifier } from 'meshoptimizer/simplifier';
-import { makeMesh, compact, orient, smooth, edgeMap, unkey, key, faceData, splitEdges, dist, cutByField, keepFaces, boundaryLoops, vertexFaces, manifold, dropCrumbs } from './mesh.js';
+import { makeMesh, compact, orient, smooth, edgeMap, unkey, key, faceData, splitEdges, dist, cutByField, keepFaces, boundaryLoops, vertexFaces, manifold, dropCrumbs, trimNeedles } from './mesh.js';
 
 // Sjednotí zdroj: směr plošek, rozumný počet trojúhelníků
 export async function cleanSource(P, T, limit = 45000) {
@@ -27,22 +27,24 @@ export function unhalve(m, sym) {
 }
 
 // count: cílový počet trojúhelníků celé kostry
-export async function makeCage(src, { count = 400, smoothing = 0, sym = null } = {}) {
+export async function makeCage(src, { count = 400, smoothing = 0, sym = null, exact = false } = {}) {
   await MeshoptSimplifier.ready; let m = orient(smooth(makeMesh(src.P, src.T), smoothing)); if (sym) { m = halve(m, sym); count = Math.round(count / 2); }
-  if (m.T.length / 3 > count) {
+  // model z rovných ploch: sloučí se jen to, co leží v jedné rovině
+  if (m.T.length / 3 > count || exact) {
     const n = m.P.length / 3, lock = new Uint8Array(n);
     if (sym) { const nb = new Map(); for (const [k, L] of edgeMap(m)) if (L.length === 1) { const [a, b] = unkey(k); (nb.get(a) || nb.set(a, []).get(a)).push(b); (nb.get(b) || nb.set(b, []).get(b)).push(a); } for (const [v, L] of nb) if (onPlane(m, v, sym) && L.some((u) => !onPlane(m, u, sym))) lock[v] = 1; }
-    const run = (c) => { const [ix] = MeshoptSimplifier.simplifyWithAttributes(m.T, Float32Array.from(m.P), 3, new Float32Array(n), 1, [0], lock, Math.max(4, c) * 3, 1, []); return ix; };
-    const ix = run(count); if (ix.length >= 12) m = compact(makeMesh(m.P, ix));
+    const run = (c, err = 1) => { const [ix] = MeshoptSimplifier.simplifyWithAttributes(m.T, Float32Array.from(m.P), 3, new Float32Array(n), 1, [0], lock, Math.max(4, c) * 3, err, []); return ix; };
+    let ix = exact ? run(4, 0.0015) : null; if (!ix || ix.length / 3 > count * 1.25) ix = run(count); if (ix.length >= 12) m = compact(makeMesh(m.P, ix));
   }
-  return orient(dropCrumbs(manifold(m), 0.002));
+  m = manifold(m); return orient(dropCrumbs(manifold(trimNeedles(m, 0.07, (v) => onPlane(m, v, sym))), 0.002));
 }
 
-const AUTO = Math.cos(75 * Math.PI / 180);
-// Normály kostry po rozích plošek; přes ostré hrany se nevyhlazuje
+const AUTO = Math.cos(75 * Math.PI / 180), GLUED = Math.cos(14 * Math.PI / 180);
+// Normály kostry po rozích plošek; přes ostré hrany se nevyhlazuje. Když má kostra c.sharp (stupně), je ostrá každá hrana od toho úhlu
+// a navíc každý spoj: pěna je ostrá tam, kde se lepí, a oblá tam, kde se jen ohne nebo namačká.
 export function cornerNormals(c) {
   const { P, T } = c, E = edgeMap(c), { N, A } = faceData(c), vf = vertexFaces(c), out = new Float64Array(3 * T.length), at = (f, v) => { for (let i = 0; i < 3; i++) if (T[3 * f + i] === v) return i; return 0; };
-  const hard = (k, L) => L.length !== 2 || c.H?.has(k) || N[3 * L[0]] * N[3 * L[1]] + N[3 * L[0] + 1] * N[3 * L[1] + 1] + N[3 * L[0] + 2] * N[3 * L[1] + 2] < AUTO;
+  const limit = c.sharp ? Math.cos(c.sharp * Math.PI / 180) : AUTO, hard = (k, L) => L.length !== 2 || c.H?.has(k) || N[3 * L[0]] * N[3 * L[1]] + N[3 * L[0] + 1] * N[3 * L[1] + 1] + N[3 * L[0] + 2] * N[3 * L[1] + 2] < (c.sharp && c.S.has(k) ? GLUED : limit);
   for (let v = 0; v < P.length / 3; v++) {
     const F = []; for (let i = vf.st[v]; i < vf.st[v + 1]; i++) F.push(vf.L[i]); const done = new Set();
     for (const f0 of F) { if (done.has(f0)) continue; const q = [f0], G = [f0]; done.add(f0); while (q.length) { const f = q.pop(); for (let i = 0; i < 3; i++) { const a = T[3 * f + i], b = T[3 * f + (i + 1) % 3]; if (a !== v && b !== v) continue; const k = key(a, b), L = E.get(k); if (hard(k, L)) continue; for (const g of L) if (!done.has(g)) { done.add(g); q.push(g); G.push(g); } } }

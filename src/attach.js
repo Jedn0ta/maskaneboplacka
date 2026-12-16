@@ -1,7 +1,7 @@
 // Modely z více kusů: oříznutí kusu tam, kde sedá na větší, a otisk místa, kam se na něj přilepí.
 import * as THREE from 'three';
 import { MeshBVH } from 'three-mesh-bvh';
-import { makeMesh, orient, components, keepFaces, faceData, edgeMap, unkey, key, refine, boundaryLoops, dropCrumbs, cutByField } from './mesh.js';
+import { makeMesh, orient, components, keepFaces, faceData, edgeMap, unkey, key, refine, splitLong, boundaryLoops, dropCrumbs, cutByField } from './mesh.js';
 import { unhalve } from './cage.js';
 
 const sum = (A) => A.reduce((s, x) => s + x, 0);
@@ -13,7 +13,7 @@ function signed(m) {
   return (x, y, z) => { const h = bvh.closestPointToPoint(p.set(x, y, z), r); if (!h) return [Infinity, true, [0, 0, 0]]; const f = 3 * h.faceIndex; for (let j = 0; j < 3; j++) A[j].fromArray(P, 3 * T[f + j]); THREE.Triangle.getBarycoord(h.point, ...A, bc); const w = [bc.x, bc.y, bc.z], N = [0, 1, 2].map((d) => w[0] * VN[3 * T[f] + d] + w[1] * VN[3 * T[f + 1] + d] + w[2] * VN[3 * T[f + 2] + d]), s = N[0] * (x - h.point.x) + N[1] * (y - h.point.y) + N[2] * (z - h.point.z); return [s < 0 ? -h.distance : h.distance, [0, 1, 2].some((j) => rim[f + j] && w[(j + 2) % 3] < 1e-3), N]; };
 }
 const split = (m) => { const { id, count } = components(m), { A } = faceData(m), a = new Float64Array(count); id.forEach((c, f) => { a[c] += A[f]; }); return Array.from(a, (x, c) => ({ a: x, m: keepFaces(m, (f) => id[f] === c) })).sort((x, y) => y.a - x.a); };
-const join = (L) => { const P = [], T = []; for (const m of L) { const o = P.length / 3; for (const x of m.P) P.push(x); for (const v of m.T) T.push(v + o); } return { P: Float64Array.from(P), T: Uint32Array.from(T) }; };
+const join = (L) => { const P = [], T = [], S = new Set(), H = new Set(); for (const m of L) { const o = P.length / 3; for (const x of m.P) P.push(x); for (const v of m.T) T.push(v + o); for (const [X, Y] of [[m.S, S], [m.H, H]]) for (const k of X || []) { const [a, b] = unkey(k); Y.add(key(a + o, b + o)); } } return { P: Float64Array.from(P), T: Uint32Array.from(T), S, H }; };
 
 // Kusy, které zvenku není vidět (výplň helmy, vnitřek zbraně), do střihu nepatří
 export function visible(src) {
@@ -24,12 +24,13 @@ export function visible(src) {
 }
 
 // Část menšího kusu, která je schovaná ve větším, se uřízne přesně podle jeho povrchu.
-export function seatParts(src) {
-  const L = split(orient(makeMesh(src.P, src.T))); if (L.length < 2 || L.length > 60) return { src, cut: 0 }; let cut = 0; const S = new Map(), sd = (i) => S.get(i) || S.set(i, signed(L[i].m)).get(i);
+// step: jak jemně se kus před řezem rozdělí (podíl velikosti)
+export function seatParts(src, step = 0.07) {
+  const L = split(orient({ ...makeMesh(src.P, src.T), S: new Set(src.S), H: new Set(src.H) })); if (L.length < 2 || L.length > 60) return { src, cut: 0 }; let cut = 0; const S = new Map(), sd = (i) => S.get(i) || S.set(i, signed(L[i].m)).get(i);
   for (let i = 1; i < L.length; i++) for (let j = 0; j < i; j++) {
     const a = L[j].m, size = Math.sqrt(L[i].a), box = [0, 1, 2].every((d) => { let x = Infinity, y = -Infinity, u = Infinity, v = -Infinity; for (let k = d; k < a.P.length; k += 3) { x = Math.min(x, a.P[k]); y = Math.max(y, a.P[k]); } for (let k = d; k < L[i].m.P.length; k += 3) { u = Math.min(u, L[i].m.P[k]); v = Math.max(v, L[i].m.P[k]); } return u < y && v > x; }); if (!box) continue;
-    const f = sd(j), b = refine(L[i].m, size * 0.07, null), n = b.P.length / 3, F = new Float64Array(n), R = new Uint8Array(n); for (let v = 0; v < n; v++) { const [d, r] = f(b.P[3 * v], b.P[3 * v + 1], b.P[3 * v + 2]); F[v] = d || 1e-9; R[v] = r ? 1 : 0; }
-    let x = 0, edge = 0; for (const k of edgeMap(b).keys()) { const [p, q] = unkey(k); if (F[p] * F[q] < 0 && Math.abs(F[p]) + Math.abs(F[q]) < size * 0.2) { x++; if (R[p] || R[q]) edge++; } } if (x < 6 || edge > 0.4 * x) continue;
+    const f = sd(j), b = step > 0.15 ? splitLong(L[i].m, size * step) : refine(L[i].m, size * step, null), n = b.P.length / 3, F = new Float64Array(n), R = new Uint8Array(n); for (let v = 0; v < n; v++) { const [d, r] = f(b.P[3 * v], b.P[3 * v + 1], b.P[3 * v + 2]); F[v] = d || 1e-9; R[v] = r ? 1 : 0; }
+    let x = 0, edge = 0; for (const k of edgeMap(b).keys()) { const [p, q] = unkey(k); if (F[p] * F[q] < 0 && Math.abs(F[p]) + Math.abs(F[q]) < size * 0.2) { x++; if (R[p] || R[q]) edge++; } } if (x < (step > 0.15 ? 3 : 6) || edge > 0.4 * x) continue;
     const r = cutByField(b, F, { mark: false }), k = dropCrumbs(keepFaces(r, (t) => r.f[r.T[3 * t]] + r.f[r.T[3 * t + 1]] + r.f[r.T[3 * t + 2]] > 0), 0.03), left = sum(faceData(k).A); if (left < 0.08 * L[i].a || left > 0.995 * L[i].a) continue; L[i] = { a: left, m: k }; S.delete(i); cut++;
   }
   return cut ? { src: join(L.map((x) => x.m)), cut } : { src, cut: 0 };

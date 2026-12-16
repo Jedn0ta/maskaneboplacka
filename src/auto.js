@@ -38,9 +38,9 @@ export function regular(m, dbg = null) {
 }
 
 // Nejmenší počet pruhů, při kterém se pěna nemusí natahovat
-export function strips(r, want = 0) {
+export function strips(r, want = 0, level = 0) {
   const caps = !!r.ax.round, make = (n, x = 0) => hornCage(r.ax, { strips: n, turn: r.turn, rings: r.rings, caps, cross: x }); if (r.ribs) return make(2 * r.ribs); if (want) return make(Math.max(3, Math.min(24, want - (caps ? 2 : 0))));
-  let best = null; for (const n of caps ? [6, 8, 10, 12] : [4, 5, 6, 8]) { const c = make(n), q = layFlat(derive(c, 0.5).mesh, { scale: 1, foam: 0, bend: false }), s = Math.max(...q.pieces.map((p) => (p.cross || p.problem ? 9 : 0) + (p.stretch || 0))); if (!best || s < best.s - 0.004) best = { s, c }; if (s < 0.06) return c; } return best.c;
+  let best = null; const step = caps ? [6, 8, 10, 12] : [4, 5, 6, 8], out = (n) => (level ? make(Math.max(3, Math.min(24, level < 0 ? n - (n > 5 ? 2 : 1) : Math.round(n * 1.6)))) : null); for (const n of step) { const c = make(n), q = layFlat(derive(c, 0.5).mesh, { scale: 1, foam: 0, bend: false }), s = Math.max(...q.pieces.map((p) => (p.cross || p.problem ? 9 : 0) + (p.stretch || 0))); if (!best || s < best.s - 0.004) best = { s, c, n }; if (s < 0.06) break; } return out(best.n) || best.c;
 }
 
 // Rozbor modelu se pamatuje, posuvníky pak reagují hned
@@ -48,16 +48,16 @@ const memo = new WeakMap(), analyse = (src) => { let r = memo.get(src); if (!r) 
 const glue = (L) => { const P = [], T = []; for (const m of L) { const o = P.length / 3; for (const x of m.P) P.push(x); for (const v of m.T) T.push(v + o); } return makeMesh(P, T); };
 
 // n: celkem dílů (0 = samo). Vrací kostru bez spojů z volného dělení, souměrnost a uložené pruhy pravidelných kusů.
-export async function autoCage(src, { count = 400, smoothing = 0, sym = null, n = 0 } = {}) {
-  const L = analyse(src), tot = sum(L.map((p) => p.a)); if (L.length === 1 && L[0].reg) { const c = strips(L[0].reg, n); return { cage: c, sym: null, reg: [{ v0: 0, v1: c.P.length / 3, S: [...c.S].map(unkey) }] }; }
+export async function autoCage(src, { count = 400, smoothing = 0, sym = null, n = 0, level = 0, exact = false } = {}) {
+  const L = exact ? analyse(src).map((p) => ({ a: p.a, m: p.m, reg: null })) : analyse(src), tot = sum(L.map((p) => p.a)); if (L.length === 1 && L[0].reg) { const c = strips(L[0].reg, n, level); return { cage: c, sym: null, reg: [{ v0: 0, v1: c.P.length / 3, S: [...c.S].map(unkey) }] }; }
   const reg = [], gen = []; for (const p of L) { if (!sym) { (p.reg ? reg : gen).push(p); continue; } let lo = Infinity, hi = -Infinity; for (let k = sym.axis; k < p.m.P.length; k += 3) { lo = Math.min(lo, p.m.P[k] - sym.at); hi = Math.max(hi, p.m.P[k] - sym.at); } const e = 0.01 * Math.sqrt(p.a); if (lo < -e && hi > e) gen.push(p); else if (lo + hi > 0) (p.reg ? reg : gen).push(p); }
-  const out = []; if (gen.length) { const g = glue(gen.map((p) => p.m)), full = sum(gen.map((p) => p.a)); out.push(await makeCage({ P: g.P, T: g.T }, { count: Math.max(60, Math.round(count * Math.min(1, full / tot + 0.05))), smoothing, sym })); out[0].S.clear(); }
-  const want = n ? (p) => Math.max(4, Math.round(n * p.a / tot * (sym ? 2 : 1))) : () => 0, list = []; let o = out.length ? out[0].P.length / 3 : 0; for (const p of reg) { const c = strips(p.reg, want(p)); list.push({ v0: o, v1: o + c.P.length / 3, S: [...c.S].map(unkey).map(([x, y]) => [x + o, y + o]) }); o += c.P.length / 3; c.S.clear(); out.push(c); }
+  const out = []; if (gen.length) { const g = glue(gen.map((p) => p.m)), full = sum(gen.map((p) => p.a)); out.push(await makeCage({ P: g.P, T: g.T }, { count: Math.max(60, Math.round(count * Math.min(1, full / tot + 0.05))), smoothing, sym, exact })); out[0].S.clear(); }
+  const want = n ? (p) => Math.max(4, Math.round(n * p.a / tot * (sym ? 2 : 1))) : () => 0, list = []; let o = out.length ? out[0].P.length / 3 : 0; for (const p of reg) { const c = strips(p.reg, want(p), level); list.push({ v0: o, v1: o + c.P.length / 3, S: [...c.S].map(unkey).map(([x, y]) => [x + o, y + o]) }); o += c.P.length / 3; c.S.clear(); out.push(c); }
   return { cage: glue(out), sym, reg: list };
 }
 
 // Titěrný díl se přidá k sousedovi, pokud dohromady zůstanou jedním kusem bez děr
-function tidy(m, S, frac = 0.006) {
+export function tidy(m, S, frac = 0.006) {
   const E = edgeMap(m); for (let it = 0; it < 30; it++) { const { id, info } = pieces({ ...m, S }), tot = sum(info.map((p) => p.area)); let hit = false;
     for (const p of [...info].sort((a, b) => a.area - b.area)) { if (p.area > tot * frac) break; for (const [q] of [...p.nb].sort((a, b) => b[1] - a[1])) { const R = new Set(S); for (const k of S) { const L = E.get(k); if (L?.length === 2 && ((id[L[0]] === p.id && id[L[1]] === q) || (id[L[0]] === q && id[L[1]] === p.id))) R.delete(k); } const g = keepFaces({ ...m, S: new Set() }, (f) => id[f] === p.id || id[f] === q), B = boundaryLoops(g), V = B.length === 1 ? (B[0].v[0] === B[0].v[B[0].v.length - 1] ? B[0].v.slice(1) : B[0].v) : []; if (B.length !== 1 || new Set(V).size !== V.length) continue; S = R; hit = true; break; } if (hit) break; } if (!hit) break; }
   return S;
@@ -66,18 +66,19 @@ function tidy(m, S, frac = 0.006) {
 // Zkouška nanečisto: díl, který by se musel hodně natahovat nebo by se přeložil přes sebe, se ještě rozpůlí
 function ease(c, S, skip, lim = 0.085) {
   for (let it = 0; it < 3; it++) {
-    const m = { ...c, S }, { id, info } = pieces(m), tot = sum(info.map((p) => p.area)), d = derive(m, 0.5, 4500), r = layFlat(d.mesh, { scale: 1, foam: 0, bend: false }), bad = new Set(); for (const p of r.pieces) { if (p.f0 === undefined) continue; const q = id[d.par[p.f0]]; if (!skip(d.par[p.f0]) && info[q].area > 0.008 * tot && (p.cross || p.problem || p.stretch > lim)) bad.add(q); }
+    const m = { ...c, S }, { id, info } = pieces(m), tot = sum(info.map((p) => p.area)), d = derive(m, m.sharp ? 0.72 : 0.5, 4500), r = layFlat(d.mesh, { scale: 1, foam: 0, bend: false }), bad = new Set(); for (const p of r.pieces) { if (p.f0 === undefined) continue; const q = id[d.par[p.f0]]; if (!skip(d.par[p.f0]) && info[q].area > 0.008 * tot && (p.cross || p.problem || p.stretch > lim)) bad.add(q); }
     if (!bad.size) break; let more = false; for (const q of bad) { const g = keepFaces({ ...c, S: new Set() }, (f) => id[f] === q), back = []; if (g.T.length < 12) continue; g.map.forEach((x, v) => { if (x >= 0) back[x] = v; }); for (const k of splitPieces(g, 2)) { const [x, y] = unkey(k); S.add(key(back[x], back[y])); more = true; } } if (!more) break;
   } return S;
 }
 
 // Spoje pro celou kostru. Pravidelné kusy si nechají své pruhy, dokud se jejich síť nezměnila.
-export function propose(c, n, reg = []) {
+// level: -1 jednoduše, 0 podle tvaru, 1 podrobně; n: přesný počet dílů, má přednost
+export function propose(c, n, reg = [], level = 0) {
   const E = edgeMap(c), { id, count } = components(c, E), { A } = faceData(c), a = new Float64Array(count), S = new Set(), range = Array.from({ length: count }, () => [Infinity, -1]); id.forEach((q, f) => { a[q] += A[f]; });
   for (let i = 0; i < c.T.length; i++) { const q = range[id[(i / 3) | 0]]; q[0] = Math.min(q[0], c.T[i]); q[1] = Math.max(q[1], c.T[i]); }
   const own = range.map(([x, y]) => reg.find((r) => x >= r.v0 && y < r.v1 && r.S.every(([p, q]) => E.has(key(p, q))))), free = []; own.forEach((r, i) => { if (r) for (const [p, q] of r.S) S.add(key(p, q)); else free.push(i); });
   const left = n ? n - (pieces({ ...c, S }).info.length - free.length) : 0, all = sum(free.map((i) => a[i])) || 1;
-  const big = Math.max(...a), whole = sum(a), trim = tidy; for (const i of free) { const m = keepFaces({ ...c, S: new Set() }, (f) => id[f] === i), back = []; m.map.forEach((x, v) => { if (x >= 0) back[x] = v; }); for (const k of trim(m, splitPieces(m, n ? Math.max(1, Math.round(left * a[i] / all)) : 0, { ref: Math.sqrt(big), most: Math.min(40, Math.max(2, Math.round(a[i] / whole / 0.012))) }))) { const [x, y] = unkey(k); S.add(key(back[x], back[y])); } }
-  if (free.length) { const set = new Set(free); return tidy({ ...c, S: new Set() }, ease(c, S, (f) => !set.has(id[f]), n ? 0.2 : 0.085), 0.0025); }
+  const big = Math.max(...a), whole = sum(a), trim = tidy; for (const i of free) { const m = keepFaces({ ...c, S: new Set() }, (f) => id[f] === i), back = []; m.map.forEach((x, v) => { if (x >= 0) back[x] = v; }); const o = { ref: Math.sqrt(big), most: Math.min(40, Math.max(2, Math.round(a[i] / whole / 0.012))) }; let K = splitPieces(m, n ? Math.max(1, Math.round(left * a[i] / all)) : 0, o); if (!n && level) { const k = pieces({ ...m, S: K }).info.length, w = level < 0 ? Math.max(1, Math.round(k * 0.55)) : Math.round(k * 1.7 + 0.5); if (w !== k) K = splitPieces(m, w, o); } for (const k of trim(m, K)) { const [x, y] = unkey(k); S.add(key(back[x], back[y])); } }
+  if (free.length) { const set = new Set(free); return tidy({ ...c, S: new Set() }, ease(c, S, (f) => !set.has(id[f]), n || level < 0 ? 0.2 : level > 0 ? 0.06 : 0.085), 0.0025); }
   return S;
 }

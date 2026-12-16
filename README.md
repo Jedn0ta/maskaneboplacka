@@ -4,7 +4,7 @@ Dříve Maska nebo placka.
 
 Webová aplikace, která z 3D modelu připraví střih z EVA pěny: maska, helma, zbroj, zbraň, cokoli. Žádný typ se nevybírá, střih se navrhne podle tvaru. Celá je v jednom souboru `dist/index.html`, stačí ho nahrát na web. Model se zpracuje v prohlížeči a nikam se neposílá.
 
-## Co umí (verze 0.8.0)
+## Co umí (verze 0.9.0)
 
 Studio má dvě pracovní plochy a přepíná se mezi nimi nahoře. **Model** je tvar v prostoru, **Podložka** nese hotové díly střihu. Jdou zobrazit i vedle sebe, nástroje pak patří té ploše, na kterou se kliklo naposled.
 
@@ -12,7 +12,9 @@ Studio má dvě pracovní plochy a přepíná se mezi nimi nahoře. **Model** je
 
 - **Jakýkoli model:** rohy, koule a žebrovaná tělesa se poznají samy a dostanou pravidelné pruhy, ostatní se dělí podle hran a ohybů. Počet dílů se volí podle tvaru, nebo posuvníkem. Díl, který by se musel hodně natahovat, se ještě rozpůlí. Odstraní se vnitřní stěna modelů na 3D tisk i kusy, které zvenku není vidět.
 - **Model z více kusů:** každý kus má své písmeno (A, B, C). Menší se uřízne přesně na povrchu většího a na střihu je vyšrafované místo, kam se lepí.
-- **Základní masky** na rozjezd, když model nemáš: obličej, škraboška, na ústa, lebka, liška, morový doktor, robot a démon s rohy. Dají se dál upravovat jako každý jiný model.
+- **Hotové masky:** 73 předloh (klasické, zvířata, příšery, přilby a technika), každá ve třech složitostech. Spoje jsou vedené ručně: dlouhé pruhy od temene k čenichu, obočí a oči zvlášť, přilby z pruhů odpředu dozadu. Dají se dál upravovat jako každý jiný model.
+- **Skládačka masky:** hlava, obočí, oči, nos, tváře, ústa, brada (nebo čenich) z různých předloh, posuvníky, uši, rohy, zuby a ozdoby, náhodná maska. Části sdílejí jednu síť, takže sousední díly na sebe vždycky navazují. Doplňky se usadí na povrch. Do skládačky jde otevřít i většina hotových masek.
+- **Po slepení:** ukáže, jaký tvar vznikne z plochých dílů, když se slepí (díly se jen ohnou, lomí se ve spojích)
 - **Kostra:** nahraný OBJ, STL nebo GLB se převede na síť o stovkách trojúhelníků. Oblost mezi body se nastavuje posuvníkem.
 - **Úpravy bodů:** výběr bodů, hran, plošek a dílů, posun tažením i číslem, otočení, měřítko, měkký dosah, přidání, sloučení a smazání bodů, překlopení hran, vytažení okraje, štětce, nůž, rovný řez, laso, měření
 - **Souměrnost:** upravuje se jedna půlka, druhá se zrcadlí
@@ -28,6 +30,8 @@ Studio má dvě pracovní plochy a přepíná se mezi nimi nahoře. **Model** je
 - **Stejné díly** (žebra dýně, pruhy koule) se tisknou jednou s počtem kusů
 - **Výstup:** PDF v měřítku 1:1 na A4, A3, US Letter nebo vcelku pro plotr, na začátku vysvětlivky, přehled skládání obou půlek a tabulka velikostí, SVG s vrstvami, upravený model jako OBJ
 
+**Ukázky:** deset krátkých kreslených filmů v aplikaci: celý postup, skládačka, spoje, podložka, tisk, řez pod 45°, značky, lepení, ohýbání, nošení. Kreslí se na plátno, žádné video se nestahuje.
+
 **Pěnkava radí:** pták na ploše dává tipy podle toho, co se zrovna dělá a co na střihu nesedí. Klepnutím na logo se vypne a zapne. Návod po kapitolách je pod F1.
 
 **Projekt:** uložení a otevření souboru `.penkava` (otevře i starší `.placka`) i s ručním rozložením (ze souborů verze 0.2 převede tvar, spoje je potřeba rozvrhnout znovu), zpět a vpřed. Panely jdou odepnout, sbalit, zavřít a rozložení si stránka pamatuje.
@@ -40,8 +44,8 @@ Studio má dvě pracovní plochy a přepíná se mezi nimi nahoře. **Model** je
 
 ## Co ještě chybí
 
-1. Zkušební slepení: složit ploché díly zpátky do 3D a porovnat s modelem
-2. Ověření na skutečné pěně (kolik se dá vmáčknout, jak sedí úkosy)
+1. Ověření na skutečné pěně (kolik se dá vmáčknout, jak sedí úkosy, jestli pohled Po slepení odpovídá)
+2. Přilby a technika ve skládačce
 
 ## Sestavení
 
@@ -60,7 +64,10 @@ npm run build
 | `src/edit.js` | úpravy bodů, hran a plošek |
 | `src/auto.js` | rozbor libovolného modelu: pravidelné kusy na pruhy, zbytek podle tvaru, zkouška natažení |
 | `src/attach.js`, `src/seat.js` | modely z více kusů: oříznutí na povrchu, otisk pro přilepení, skryté kusy |
-| `src/masks.js` | základní masky popsané tvarem, ne hotovou sítí; náhledy jsou v `src/nahledy` |
+| `src/masks.js`, `src/lowpoly.js` | předlohy masek z pojmenovaných bodů se spoji a jejich vyhlazení; náhledy jsou v `src/nahledy` |
+| `src/maker.js`, `src/making.js` | skládačka: části, posuvníky, usazení doplňků a její panel |
+| `src/glue.js` | pohled Po slepení |
+| `src/films.js` | ukázky a jejich přehrávač |
 | `src/horn.js` | osa rohu a dělení na pruhy |
 | `src/split.js` | dělení na díly: slučuje plošky podle natažení po rozvinutí, zlomů tvaru a délky spojů |
 | `src/fair.js` | hladké spoje a okraje, rohy zůstanou |
@@ -76,6 +83,6 @@ npm run build
 | `src/advice.js` | rady a návod |
 | `src/panels.js`, `icons.js` | panely a ikony |
 | `src/app.js`, `index.html`, `style.css` | ovládání a vzhled |
-| `test/` | zkoušky výpočtů na krychli, válci, kouli a rohu |
+| `test/` | zkoušky výpočtů, všech hotových masek ve třech složitostech a skládačky |
 
 Použité knihovny: three.js, three-mesh-bvh, meshoptimizer (MIT), písma Figtree a Sora (SIL Open Font License).
