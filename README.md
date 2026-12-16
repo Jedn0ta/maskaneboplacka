@@ -4,7 +4,7 @@ Dříve Maska nebo placka.
 
 Webová aplikace, která z 3D modelu připraví střih z EVA pěny: maska, helma, zbroj, zbraň, cokoli. Žádný typ se nevybírá, střih se navrhne podle tvaru. Celá je v jednom souboru `dist/index.html`, stačí ho nahrát na web. Model se zpracuje v prohlížeči a nikam se neposílá.
 
-## Co umí (verze 0.7.0)
+## Co umí (verze 0.8.0)
 
 Studio má dvě pracovní plochy a přepíná se mezi nimi nahoře. **Model** je tvar v prostoru, **Podložka** nese hotové díly střihu. Jdou zobrazit i vedle sebe, nástroje pak patří té ploše, na kterou se kliklo naposled.
 
@@ -12,6 +12,7 @@ Studio má dvě pracovní plochy a přepíná se mezi nimi nahoře. **Model** je
 
 - **Jakýkoli model:** rohy, koule a žebrovaná tělesa se poznají samy a dostanou pravidelné pruhy, ostatní se dělí podle hran a ohybů. Počet dílů se volí podle tvaru, nebo posuvníkem. Díl, který by se musel hodně natahovat, se ještě rozpůlí. Odstraní se vnitřní stěna modelů na 3D tisk i kusy, které zvenku není vidět.
 - **Model z více kusů:** každý kus má své písmeno (A, B, C). Menší se uřízne přesně na povrchu většího a na střihu je vyšrafované místo, kam se lepí.
+- **Základní masky** na rozjezd, když model nemáš: obličej, škraboška, na ústa, lebka, liška, morový doktor, robot a démon s rohy. Dají se dál upravovat jako každý jiný model.
 - **Kostra:** nahraný OBJ, STL nebo GLB se převede na síť o stovkách trojúhelníků. Oblost mezi body se nastavuje posuvníkem.
 - **Úpravy bodů:** výběr bodů, hran, plošek a dílů, posun tažením i číslem, otočení, měřítko, měkký dosah, přidání, sloučení a smazání bodů, překlopení hran, vytažení okraje, štětce, nůž, rovný řez, laso, měření
 - **Souměrnost:** upravuje se jedna půlka, druhá se zrcadlí
@@ -59,6 +60,7 @@ npm run build
 | `src/edit.js` | úpravy bodů, hran a plošek |
 | `src/auto.js` | rozbor libovolného modelu: pravidelné kusy na pruhy, zbytek podle tvaru, zkouška natažení |
 | `src/attach.js`, `src/seat.js` | modely z více kusů: oříznutí na povrchu, otisk pro přilepení, skryté kusy |
+| `src/masks.js` | základní masky popsané tvarem, ne hotovou sítí; náhledy jsou v `src/nahledy` |
 | `src/horn.js` | osa rohu a dělení na pruhy |
 | `src/split.js` | dělení na díly: slučuje plošky podle natažení po rozvinutí, zlomů tvaru a délky spojů |
 | `src/fair.js` | hladké spoje a okraje, rohy zůstanou |
