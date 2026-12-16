@@ -21,7 +21,7 @@ Studio má dvě pracovní plochy a přepíná se mezi nimi nahoře. **Model** je
 - **Objekty:** k modelu se přidá těleso, ucho, roh nebo další soubor. Buď se ořízne podle povrchu a lepí se zvlášť, nebo se s modelem sloučí do jednoho povrchu.
 - **Maska z objektu:** z plného tělesa odřízne zadek, přidá otvory pro oči a ústa a nastaví velikost podle hlavy.
 - **Úkosy:** jen 45°, plynulé (náklon se mezi značkami mění a proužek u hrany se zužuje), nebo popsané ve stupních. Lepicí značky jdou zhustit.
-- **Kontrola ohybu a pohled Po slepení:** z plochých dílů a úhlů řezu se spočítá klidový tvar pružné pěny dané tloušťky (na gumě, nenahřáté). Výsledek se porovná s modelem a díly, které tvar neudrží, se označí.
+- **Návrh a Slepené z pěny:** přepínač na ploše (klávesa G). Po přepnutí se z plochých dílů a úhlů řezu spočítá klidový tvar pružné pěny dané tloušťky (na gumě, nenahřáté). Výsledek se porovná s modelem a díly, které tvar neudrží, se označí.
 - **Prázdný projekt:** studio bez modelu, vloží se základní tvar (obličej, zvíře, plát, kvádr, válec, koule, roh) a upravuje se po bodech
 - **Kostra:** nahraný OBJ, STL nebo GLB se převede na síť o stovkách trojúhelníků. Oblost mezi body se nastavuje posuvníkem.
 - **Úpravy bodů:** výběr bodů, hran, plošek a dílů, posun tažením i číslem, otočení, měřítko, měkký dosah, přidání, sloučení a smazání bodů, překlopení hran, vytažení okraje, štětce, nůž, rovný řez, laso, měření
