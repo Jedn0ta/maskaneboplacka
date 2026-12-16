@@ -4,7 +4,7 @@ Dříve Maska nebo placka.
 
 Webová aplikace, která z 3D modelu připraví střih z EVA pěny: maska, helma, zbroj, zbraň, cokoli. Žádný typ se nevybírá, střih se navrhne podle tvaru. Celá je v jednom souboru `dist/index.html`, stačí ho nahrát na web. Model se zpracuje v prohlížeči a nikam se neposílá.
 
-## Co umí (verze 0.9.0)
+## Co umí (verze 0.10.0)
 
 Studio má dvě pracovní plochy a přepíná se mezi nimi nahoře. **Model** je tvar v prostoru, **Podložka** nese hotové díly střihu. Jdou zobrazit i vedle sebe, nástroje pak patří té ploše, na kterou se kliklo naposled.
 
@@ -14,7 +14,8 @@ Studio má dvě pracovní plochy a přepíná se mezi nimi nahoře. **Model** je
 - **Model z více kusů:** každý kus má své písmeno (A, B, C). Menší se uřízne přesně na povrchu většího a na střihu je vyšrafované místo, kam se lepí.
 - **Hotové masky:** 73 předloh (klasické, zvířata, příšery, přilby a technika), každá ve třech složitostech. Spoje jsou vedené ručně: dlouhé pruhy od temene k čenichu, obočí a oči zvlášť, přilby z pruhů odpředu dozadu. Dají se dál upravovat jako každý jiný model.
 - **Skládačka masky:** hlava, obočí, oči, nos, tváře, ústa, brada (nebo čenich) z různých předloh, posuvníky, uši, rohy, zuby a ozdoby, náhodná maska. Části sdílejí jednu síť, takže sousední díly na sebe vždycky navazují. Doplňky se usadí na povrch. Do skládačky jde otevřít i většina hotových masek.
-- **Po slepení:** ukáže, jaký tvar vznikne z plochých dílů, když se slepí (díly se jen ohnou, lomí se ve spojích)
+- **Kontrola ohybu a pohled Po slepení:** z plochých dílů a úhlů řezu se spočítá klidový tvar pružné pěny dané tloušťky (na gumě, nenahřáté). Výsledek se porovná s modelem a díly, které tvar neudrží, se označí.
+- **Prázdný projekt:** studio bez modelu, vloží se základní tvar (obličej, zvíře, plát, kvádr, válec, koule, roh) a upravuje se po bodech
 - **Kostra:** nahraný OBJ, STL nebo GLB se převede na síť o stovkách trojúhelníků. Oblost mezi body se nastavuje posuvníkem.
 - **Úpravy bodů:** výběr bodů, hran, plošek a dílů, posun tažením i číslem, otočení, měřítko, měkký dosah, přidání, sloučení a smazání bodů, překlopení hran, vytažení okraje, štětce, nůž, rovný řez, laso, měření
 - **Souměrnost:** upravuje se jedna půlka, druhá se zrcadlí
@@ -42,9 +43,11 @@ Studio má dvě pracovní plochy a přepíná se mezi nimi nahoře. **Model** je
 - Povrch modelu je vnější strana pěny. Ohnutá pěna drží délku uprostřed tloušťky, proto se kulaté díly o něco zmenší (dá se vypnout).
 - Úkos vychází z úhlu mezi díly, směr u hrany se průměruje asi přes dvojnásobek tloušťky pěny. Úhly pod 19° se řežou kolmo.
 
+- Kontrola ohybu: membrána jako pružiny podle délek z plochých dílů, ohyb podle tloušťky na třetí, ve spoji klidový úhel z úkosů. Řeší se střídáním místních kroků a řídké soustavy. Model je jen výchozí poloha. Ověřeno na tvarech se známým výsledkem (ovál se vyrovná do kruhu, ohnutá deska do roviny, dva úkosy 45° drží pravý úhel).
+
 ## Co ještě chybí
 
-1. Ověření na skutečné pěně (kolik se dá vmáčknout, jak sedí úkosy, jestli pohled Po slepení odpovídá)
+1. Ověření na skutečné pěně (kolik se dá vmáčknout, jak sedí úkosy, jestli kontrola ohybu odpovídá)
 2. Přilby a technika ve skládačce
 
 ## Sestavení
