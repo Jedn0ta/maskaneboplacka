@@ -4,7 +4,7 @@ Dříve Maska nebo placka.
 
 Webová aplikace, která z 3D modelu připraví střih z EVA pěny: maska, helma, zbroj, zbraň, cokoli. Žádný typ se nevybírá, střih se navrhne podle tvaru. Celá je v jednom souboru `dist/index.html`, stačí ho nahrát na web. Model se zpracuje v prohlížeči a nikam se neposílá.
 
-## Co umí (verze 0.12.1)
+## Co umí (verze 0.13.0)
 
 Studio má dvě pracovní plochy a přepíná se mezi nimi nahoře. **Model** je tvar v prostoru, **Podložka** nese hotové díly střihu. Jdou zobrazit i vedle sebe, nástroje pak patří té ploše, na kterou se kliklo naposled.
 
@@ -13,7 +13,9 @@ Studio má dvě pracovní plochy a přepíná se mezi nimi nahoře. **Model** je
 - **Jakýkoli model:** rohy, koule a žebrovaná tělesa se poznají samy a dostanou pravidelné pruhy, ostatní se dělí podle hran a ohybů. Počet dílů se volí podle tvaru, nebo posuvníkem. Díl, který by se musel hodně natahovat, se ještě rozpůlí. Odstraní se vnitřní stěna modelů na 3D tisk i kusy, které zvenku není vidět.
 - **Model z více kusů:** každý kus má své písmeno (A, B, C). Menší se uřízne přesně na povrchu většího a na střihu je vyšrafované místo, kam se lepí.
 - **Hotové masky:** 73 předloh (klasické, zvířata, příšery, přilby a technika), každá ve čtyřech složitostech. Spoje jsou vedené ručně: dlouhé pruhy od temene k čenichu, obočí a oči zvlášť, přilby z pruhů odpředu dozadu. Dají se dál upravovat jako každý jiný model.
-- **Skládačka masky:** hlava, obočí, oči, nos, tváře, ústa, brada (nebo čenich) z různých předloh, posuvníky, uši, rohy, zuby a ozdoby, náhodná maska. Části sdílejí jednu síť, takže sousední díly na sebe vždycky navazují. Doplňky se usadí na povrch. Do skládačky jde otevřít i většina hotových masek.
+- **Skládačka:** hlava, obočí, oči, nos, tváře, ústa, brada (nebo čenich) z různých předloh, posuvníky, uši, rohy, zuby a ozdoby, náhodná maska. Části sdílejí jednu síť, takže sousední díly na sebe vždycky navazují. Doplňky se usadí na povrch. Do skládačky jde otevřít i většina hotových masek.
+- **Maskoti:** velká hlava, do které se vejde hlava člověka (šířka asi 40 cm). Sedm tvarů hlavy, oči jako otvory nebo boule, čenichy, zobáky, chobot, uši, rohy, srst a krk: krátký s límcem, nebo dlouhý s průzorem ve výšce očí. Velikost podle obvodu hlavy.
+- **Brnění a těla:** torzo hrdinské, kulturista, štíhlé, ženské, tlusté, rytířský plát a hranatý pancíř, k tomu ramena, paže, předloktí, ruce, pás, stehna, kolena a holeně. Svaly drží díky spojům ve žlábcích i na hřebenech. Velikost podle obvodu hrudníku, u končetin je napsaný vnitřní obvod.
 - **Zakrytí hlavy:** maska může končit u čela, sahat až na temeno, nebo být na celou hlavu. Navazuje na okraj jakéhokoli obličeje a čelo zvířat se zvedne, aby se hlava vešla.
 - **Vzory střihu:** stejný tvar rozdělený pokaždé jinak: po tvaru, pásy, lamely, žebra, plošky. Každý vzor má čtyři stupně podle počtu dílů. Posunuté body při přepnutí zůstanou.
 - **Tvarování obličeje:** posuvníky pro čelo, obočí, oči, nos, líce, ústa, čelist a bradu na hotových maskách i na nahraném modelu. Kde co na obličeji je, aplikace odhadne a popisky jdou přetáhnout.
@@ -38,7 +40,7 @@ Studio má dvě pracovní plochy a přepíná se mezi nimi nahoře. **Model** je
 - **Stejné díly** (žebra dýně, pruhy koule) se tisknou jednou s počtem kusů
 - **Výstup:** PDF v měřítku 1:1 na A4, A3, US Letter nebo vcelku pro plotr, na začátku vysvětlivky, přehled skládání obou půlek a tabulka velikostí, SVG s vrstvami, upravený model jako OBJ
 
-**Ukázky:** deset krátkých kreslených filmů v aplikaci: celý postup, skládačka, spoje, podložka, tisk, řez pod 45°, značky, lepení, ohýbání, nošení. Kreslí se na plátno, žádné video se nestahuje.
+**Ukázky:** dvanáct krátkých kreslených filmů v aplikaci: celý postup, skládačka, spoje, podložka, tisk, řez pod 45°, značky, lepení, ohýbání, nošení. Kreslí se na plátno, žádné video se nestahuje.
 
 **Pěnkava radí:** pták na ploše dává tipy podle toho, co se zrovna dělá a co na střihu nesedí. Klepnutím na logo se vypne a zapne. Návod po kapitolách je pod F1.
 
@@ -75,6 +77,7 @@ npm run build
 | `src/auto.js` | rozbor libovolného modelu: pravidelné kusy na pruhy, zbytek podle tvaru, zkouška natažení |
 | `src/attach.js`, `src/seat.js` | modely z více kusů: oříznutí na povrchu, otisk pro přilepení, skryté kusy |
 | `src/masks.js`, `src/lowpoly.js` | předlohy masek z pojmenovaných bodů se spoji a jejich vyhlazení; náhledy jsou v `src/nahledy` |
+| `src/mascot.js`, `src/body.js`, `src/sady.js` | maskoti, těla a brnění, hotová zadání pro výběr |
 | `src/maker.js`, `src/making.js` | skládačka: části, posuvníky, usazení doplňků a její panel |
 | `src/form.js` | tvarování obličeje a částí, odhad obličeje, otvory masky z objektu |
 | `src/cuts.js` | úkosy hran |

@@ -1,6 +1,6 @@
 // Skládačka: maska z vybraných částí obličeje. Všechny části sdílejí jednu síť s pojmenovanými body,
 // takže se sousední díly vždycky potkají, ať se vybere cokoli. Rohy, uši a ozdoby se usadí na hotový povrch.
-import { human, beast, nares, MASKS } from './masks.js'; import { pts, smoothed } from './lowpoly.js'; import { makeMesh, key } from './mesh.js'; import { SHAPES } from './shapes.js'; import { cover } from './cover.js'; import { restyle, finer } from './styles.js';
+import { human, beast, nares, MASKS } from './masks.js'; import { pts, smoothed } from './lowpoly.js'; import { makeMesh, key } from './mesh.js'; import { SHAPES } from './shapes.js'; import { cover } from './cover.js'; import { restyle, finer } from './styles.js'; import { MASCOT, buildMascot, mascotSpec } from './mascot.js'; import { BODY, buildBody, bodySpec } from './body.js';
 const { hypot, sin, cos, PI, max, min, abs } = Math;
 
 // --- co se dá vybrat -------------------------------------------------------
@@ -24,6 +24,8 @@ export const PARTS = {
   },
 };
 for (const f in PARTS) for (const q in PARTS[f]) for (const v of PARTS[f][q].v) if (v[0][0] === '+') v[1] = SHAPES[f][q][v[0].slice(1)][0];
+// maskot a brnění mají vlastní stavbu, doplňky a vzory střihu z masek se jich netýkají
+PARTS.m = MASCOT; PARTS.b = BODY; export const isMask = (d) => typeof d !== 'object' || 'hz'.includes(d.fam), START = { h: () => specOf('face'), z: () => specOf('fox'), m: () => mascotSpec(), b: () => bodySpec() };
 // doplňky: [kusy masky, název, ke kterému bodu patří]
 export const EXTRA = {
   usi: { t: 'Uši', v: { lisci: ['fox.1', 'Liščí'], kocici: ['cat.1', 'Kočičí'], vlci: ['wolf.1', 'Vlčí'], medvedi: ['bear.1', 'Kulaté'], kralici: ['rabbit.1', 'Králičí'], mysi: ['mouse.2', 'Myší'], praseci: ['pig.1', 'Prasečí'], psi: ['dog.1', 'Svislé'], netopyri: ['bat.1', 'Netopýří'], slon: ['elephant.1', 'Sloní'], opici: ['monkey.1', 'Opičí'], elfi: ['upir.2', 'Elfí'], skreti: ['goblin.1', 'Skřetí'], byci: ['bull.2', 'Býčí'] } },
@@ -123,6 +125,7 @@ export function extraMesh(c, id) {
 
 // Ze zadání udělá kusy jako hotová maska: obličej a k němu usazené doplňky
 export function build(o) {
+  if (o.fam === 'm') return buildMascot(o); if (o.fam === 'b') return buildBody(o);
   const h = settle(shape(o.fam === 'z' ? snout(o) : face(o), o), o.fam), out = []; if (src(o.v.oci) === 'gas') ring(h); const bare = h.copy(); if (src(o.v.nos) !== 'skull' && !['pig', 'elephant', 'shark', 'jelenlebka', 'vranilebka'].includes(src(o.v.cenich))) nares(h); if (o.cover) { cover(h, o.cover); cover(bare, o.cover); } restyle(h, o.style); out.push(h.mesh()); if (h.flange) out.push(h.flange.mesh()); const X = Object.entries(o.x || {}).filter(([, x]) => x?.id); if (X.length) { const body = skin(bare); for (const [c, x] of X) out.push(...extra(bare, body, c, x)); } return out;
 }
 // Hotová maska s temenem, celou hlavou nebo jiným vzorem střihu
@@ -135,6 +138,7 @@ function ring(h) { const c = [0, 1, 2].map((d) => EYES.reduce((s, k) => s + h.p[
 
 // Náhodná maska: části z různých předloh, posuvníky jen mírně
 export function dice(fam, rnd = Math.random) {
+  if (fam === 'm' || fam === 'b') { const o = START[fam](), P = PARTS[fam], any = (L) => L[Math.floor(rnd() * L.length)], skip = { cast: 1, ...(fam === 'b' ? { torzo: 0.1 } : { oci: 0.1, temeno: 0.6, srst: 0.75, krk: 0.15 }) }; for (const r in P) { const L = P[r].v.filter(([v]) => v), no = P[r].v.length > L.length; o.v[r] = no && rnd() < (skip[r] ?? (fam === 'b' ? 0.35 : 0.12)) ? '' : any(L)[0]; o.s[r] = Object.fromEntries(P[r].s.map(([k]) => [k, rnd() < 0.5 ? 0 : +(rnd() - 0.5).toFixed(2)])); } return o; }
   fam ||= rnd() < 0.5 ? 'h' : 'z'; const o = empty(fam), pick = (L) => L[Math.floor(rnd() * L.length)], P = PARTS[fam]; for (const r in P) { o.v[r] = pick(P[r].v)[0]; o.s[r] = Object.fromEntries(P[r].s.map(([k]) => [k, rnd() < 0.5 ? 0 : +(rnd() * 1.2 - 0.6).toFixed(2)])); }
   for (const [c, chance] of [['usi', fam === 'z' ? 0.85 : 0.35], ['rohy', 0.45], ['zuby', 0.4], ['ozdoby', 0.3]]) if (rnd() < chance && !(c === 'zuby' && ['eagle', 'raven', 'duck', 'owl', 'elephant'].includes(o.v.cenich))) o.x[c] = { id: pick(Object.keys(EXTRA[c].v)), size: +(rnd() * 0.8 - 0.4).toFixed(2), up: 0, side: 0, tilt: +(rnd() * 0.6 - 0.3).toFixed(2) }; { const c = rnd(); o.cover = c < 0.6 ? 0 : c < 0.8 ? 1 : 2; } return o;
 }
