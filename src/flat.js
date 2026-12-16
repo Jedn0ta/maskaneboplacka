@@ -102,8 +102,8 @@ function selfCross(P) {
 function sides(c) { for (const sd of c.side) { const A = [0]; for (let i = 1; i < c.v.length; i++) A.push(A[i - 1] + Math.hypot(sd.pt[i][0] - sd.pt[i - 1][0], sd.pt[i][1] - sd.pt[i - 1][1])); sd.A = A; sd.mark = c.marks.map((x) => { let j = 0; while (j < c.A.length - 2 && c.A[j + 1] < x) j++; const t = (x - c.A[j]) / (c.A[j + 1] - c.A[j] || 1); return A[j] + t * (A[j + 1] - A[j]); }); } }
 // Kam dát čárky: tam, kde začíná a končí úsek, ve kterém je jedna hrana delší než druhá. Mezi nimi je rozdíl rovnoměrný.
 function places(c, step) {
-  if (c.len < 30) return []; const N = Math.max(4, Math.min(90, Math.round(c.len / 4))), [a, b] = c.side, D = [0], at = (A, x) => { let j = 0; while (j < c.A.length - 2 && c.A[j + 1] < x) j++; return A[j] + (x - c.A[j]) / (c.A[j + 1] - c.A[j] || 1) * (A[j + 1] - A[j]); }; for (let i = 1; i <= N; i++) { const x = c.len * i / N; D.push(at(b.A, x) - at(a.A, x)); }
-  const u = c.len / N, few = Math.max(1, Math.ceil(14 / u)), most = Math.max(few + 1, Math.floor(step * 1.5 / u)), best = [0], from = [0]; // nejmenší počet rovných úseků, které rozdíl délek popíšou na půl milimetru
+  if (c.len < 0.66 * step) return []; const N = Math.max(4, Math.min(120, Math.round(c.len / 4))), [a, b] = c.side, D = [0], at = (A, x) => { let j = 0; while (j < c.A.length - 2 && c.A[j + 1] < x) j++; return A[j] + (x - c.A[j]) / (c.A[j + 1] - c.A[j] || 1) * (A[j + 1] - A[j]); }; for (let i = 1; i <= N; i++) { const x = c.len * i / N; D.push(at(b.A, x) - at(a.A, x)); }
+  const u = c.len / N, few = Math.max(1, Math.ceil(Math.max(8, 0.31 * step) / u)), most = Math.max(few + 1, Math.floor(step * 1.5 / u)), best = [0], from = [0]; // nejmenší počet rovných úseků, které rozdíl délek popíšou na půl milimetru
   const miss = (i, j) => { let m = 0; for (let k = i + 1; k < j; k++) m = Math.max(m, Math.abs(D[k] - D[i] - (D[j] - D[i]) * (k - i) / (j - i))); return m; };
   for (let j = 1; j <= N; j++) { best[j] = Infinity; for (let i = Math.max(0, j - most); i < j; i++) { if (best[i] === Infinity || (j - i < few && !(i === 0 && j === N))) continue; const e = best[i] + 1 + (miss(i, j) / 0.45) ** 2 + 0.15 * Math.abs((j - i) * u / step - 1); if (e < best[j]) { best[j] = e; from[j] = i; } } }
   if (best[N] === Infinity) return null; const R = []; for (let j = from[N]; j > 0; j = from[j]) R.unshift(c.len * j / N); return R;
@@ -120,6 +120,8 @@ export function reshape(res, D) {
 // o: { scale, foam, bend, sym, order, step }
 export function layFlat(m, o) {
   const { P, T } = m, info = pieces(m), E = edgeMap(m), vf = vertexFaces(m), nf = T.length / 3, s = o.scale, step = o.step || 45;
+  // spoj vedený po okraji nic nespojuje
+  { const S = new Set(); for (const k of m.S) if (E.get(k)?.length !== 1) S.add(k); if (S.size !== m.S.size) m = { ...m, S }; }
   const wall = new Set(m.S); for (const [k, L] of E) if (L.length > 2) wall.add(k);
   // rozstřižení podle švů: každý vějíř plošek dostane vlastní vrchol
   const cv = new Int32Array(3 * nf).fill(-1), src = [];
@@ -174,10 +176,13 @@ export function layFlat(m, o) {
   for (const c of chains) {
     if (c.mid) { const i = c.side[0] ? 0 : 1, q = c.side[i], fl = (x, d) => (d === o.sym.axis ? -x : x); if (q) c.side[1 - i] = { piece: q.piece, twin: true, pt: q.pt, n: q.n.map((x) => x.map(fl)), mid: q.mid.map((x) => x.map((y, d) => (d === o.sym.axis ? 2 * o.sym.at - y : y))) }; }
     const [a, b] = c.side; if (!a || !b) continue; c.ok = true; c.rise = P[3 * c.v[c.v.length - 1] + 1] - P[3 * c.v[0] + 1];
-    const n = c.len < 30 ? 0 : Math.max(1, Math.round(c.len / step) - 1), cut = [0, ...Array.from({ length: n }, (_, i) => c.len * (i + 1) / (n + 1)), c.len];
+    const n = c.len < 0.66 * step ? 0 : Math.max(1, Math.round(c.len / step) - 1), cut = [0, ...Array.from({ length: n }, (_, i) => c.len * (i + 1) / (n + 1)), c.len];
     c.marks = cut; sides(c); { const q = places(c, step); if (q) { cut.splice(0, cut.length, 0, ...q, c.len); sides(c); } }
     const ang = c.v.map((v, i) => { const d = acos(a.n[i][0] * b.n[i][0] + a.n[i][1] * b.n[i][1] + a.n[i][2] * b.n[i][2]) * 180 / Math.PI, j = Math.min(i, a.mid.length - 1), q = a.mid[j], w = c.v[j]; return (b.n[i][0] * (q[0] - P[3 * w]) + b.n[i][1] * (q[1] - P[3 * w + 1]) + b.n[i][2] * (q[2] - P[3 * w + 2]) < 0 ? 1 : -1) * d; });
     c.seg = cut.slice(1).map((x1, i) => { const x0 = cut[i]; let w = 0, z = 0; for (let j = 1; j < c.A.length; j++) { const l = Math.min(x1, c.A[j]) - Math.max(x0, c.A[j - 1]); if (l > 0) { w += l; z += l * (ang[j] + ang[j - 1]) / 2; } } return { a: x0, b: x1, angle: w ? z / w : 0, diff: 0, rel: 0 }; });
+    // úhel přímo u značek, průměr z blízkého okolí: podle něj se úkos mezi značkami plynule mění
+    const R = Math.max(8, 0.35 * step); c.at = cut.map((x) => { let w = 0, z = 0; for (let j = 1; j < c.A.length; j++) { const l = Math.min(x + R, c.A[j]) - Math.max(x - R, c.A[j - 1]); if (l > 0) { w += l; z += l * (ang[j] + ang[j - 1]) / 2; } } return w ? z / w : 0; });
+    for (let i = 0; i < c.at.length;) { let j = i, lo = c.at[i], hi = lo, s2 = lo; while (j + 1 < c.at.length) { const a = c.at[j + 1]; if (Math.max(hi, a) - Math.min(lo, a) > 12) break; hi = Math.max(hi, a); lo = Math.min(lo, a); s2 += a; j++; } for (let k = i; k <= j; k++) c.at[k] = s2 / (j - i + 1); i = j + 1; }
   }
   // drobné kolísání úhlu podél švu by jen mátlo: skoro stejné úseky dostanou společný průměr
   for (const c of chains) if (c.ok) for (let i = 0; i < c.seg.length;) { let j = i, lo = c.seg[i].angle, hi = lo; while (j + 1 < c.seg.length) { const a = c.seg[j + 1].angle; if (Math.max(hi, a) - Math.min(lo, a) > 14) break; hi = Math.max(hi, a); lo = Math.min(lo, a); j++; } const L = c.seg.slice(i, j + 1), m2 = L.reduce((s2, z) => s2 + z.angle * (z.b - z.a), 0) / L.reduce((s2, z) => s2 + z.b - z.a, 0); for (const z of L) z.angle = m2; i = j + 1; }

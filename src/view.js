@@ -74,7 +74,7 @@ export class View {
   ticks() {
     const o = this.o, out = [], m = this.fine.mesh, s = o.scale, P = this.glued || m.P; if (!o.show.tick) return this.setLine('tick', []);
     const bd = new Set(); for (const [k, L] of edgeMap(m)) if (L.length === 1) for (const v of unkey(k)) bd.add(v);
-    for (const ln of seamLines(m.S, bd)) { const A = [0]; for (let i = 1; i < ln.length; i++) A.push(A[i - 1] + dist(P, ln[i - 1], ln[i]) * s); const L = A.at(-1), n = L < 30 ? 0 : Math.max(1, Math.round(L / 45) - 1); let j = 0;
+    for (const ln of seamLines(m.S, bd)) { const A = [0]; for (let i = 1; i < ln.length; i++) A.push(A[i - 1] + dist(P, ln[i - 1], ln[i]) * s); const L = A.at(-1), w0 = o.step || 45, n = L < 0.66 * w0 ? 0 : Math.max(1, Math.round(L / w0) - 1); let j = 0;
       for (let q = 1; q <= n; q++) { const x = L * q / (n + 1); while (A[j + 1] < x) j++; const a = ln[j], b = ln[j + 1], t = (x - A[j]) / (A[j + 1] - A[j] || 1), g = (Q) => [0, 1, 2].map((d) => Q[3 * a + d] + t * (Q[3 * b + d] - Q[3 * a + d])), p = g(P), N = g(this.vn), u = [0, 1, 2].map((d) => P[3 * ln[Math.min(ln.length - 1, j + 2)] + d] - P[3 * ln[Math.max(0, j - 1)] + d]), w = [N[1] * u[2] - N[2] * u[1], N[2] * u[0] - N[0] * u[2], N[0] * u[1] - N[1] * u[0]], l = Math.hypot(...w) || 1; for (const y of [1, -1]) for (const z of [-1, 1]) for (let d = 0; d < 3; d++) out.push(p[d] + z * 4 / s * w[d] / l + y * 0.6 / s * N[d]); } }
     this.setLine('tick', out);
   }

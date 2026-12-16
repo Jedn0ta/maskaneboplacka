@@ -1,5 +1,5 @@
 // Kresba jednoho dílu: obrys, úkosy, značky, sousedé. Souřadnice v mm, osa y dolů.
-import GLYPHS from './glyphs.json';
+import GLYPHS from './glyphs.json'; import { cuts } from './cuts.js';
 
 // --- písmo jako křivky, aby vyšlo stejně v PDF, SVG i na obrazovce
 export const textWidth = (t, size) => [...t].reduce((w, c) => w + (GLYPHS[c] || GLYPHS['?'])[0], 0) * size / 1000;
@@ -18,13 +18,6 @@ export function bar({ p, n }, a, b, w) { const t = [-n[1], n[0]], k = 0.5523 * w
 // Kapka s číslem souseda, špička ukazuje na hranu
 export const drop = (x, y, r, a) => { const A = 0.82, n = [], at = (t, q) => [x + q * (a[0] * Math.cos(t) - a[1] * Math.sin(t)), y + q * (a[1] * Math.cos(t) + a[0] * Math.sin(t))]; n.push(['M', ...at(0, r * 1.62)]); const N = 8, s = (2 * Math.PI - 2 * A) / N, h = 4 / 3 * Math.tan(s / 4); n.push(['L', ...at(A, r)]); for (let i = 0; i < N; i++) { const t0 = A + i * s, t1 = t0 + s, p = at(t0, r), q = at(t1, r), u = at(t0 + Math.PI / 2, r * h), v = at(t1 + Math.PI / 2, r * h); n.push(['C', p[0] + u[0] - x, p[1] + u[1] - y, q[0] - v[0] + x, q[1] - v[1] + y, ...q]); } n.push(['Z']); return { d: n, f: '#fff', s: '#000', w: 0.3, o: 'popisky' }; };
 export const arrow = (c, n, h, f, o) => { const t = [-n[1], n[0]], g = (a, b) => [c[0] + n[0] * a * h + t[0] * b * h, c[1] + n[1] * a * h + t[1] * b * h]; return line([g(1.15, 0), g(0.1, 1.05), g(0.1, 0.52), g(-0.95, 0.52), g(-0.95, -0.52), g(0.1, -0.52), g(0.1, -1.05)], null, 0, { close: true, f, o }); };
-
-// Úkos jedné strany ve stupních: kladný pod díl, záporný ven, 0 kolmo
-export function bevel(angle, mode, main) {
-  const a = Math.abs(angle), s = Math.sign(angle);
-  if (mode === '45') return a < 30 ? 0 : a < 70 ? (main ? 45 * s : 0) : 45 * s;
-  return a < 19 ? 0 : s * Math.min(60, Math.round(a / 2 / 5) * 5);
-}
 
 const along = (pt, A, x) => { let j = 0; while (j < A.length - 2 && A[j + 1] < x) j++; const t = Math.max(0, Math.min(1, (x - A[j]) / (A[j + 1] - A[j] || 1))), a = pt[j], b = pt[j + 1]; return [a[0] + t * (b[0] - a[0]), a[1] + t * (b[1] - a[1])]; };
 
@@ -49,12 +42,15 @@ export function drawPiece(flat, p, angle, o) {
       const at = (x) => { const q = along(pt, A, x), e = Math.min(2.5, A[A.length - 1] / 4), a = along(pt, A, Math.max(0, x - e)), b = along(pt, A, Math.min(A[A.length - 1], x + e)), l = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1; return { p: q, n: [dir * (b[1] - a[1]) / l, -dir * (b[0] - a[0]) / l] }; };
       const key = `${c.id}:${me}`; if (items.some((z) => z.key === key)) continue;
       // úkos po souvislých úsecích
-      const main = c.mid ? true : o.name(p.id) === o.name(other.piece) ? (me ? c.rise < 0 : c.rise >= 0) : o.rank(p.id) < o.rank(other.piece), B = c.seg.map((z) => bevel(z.angle, o.bevel, main)), runs = []; B.forEach((b, i) => { const r = runs[runs.length - 1]; if (r && r.b === b) r.e = i; else runs.push({ b, s: i, e: i }); });
-      for (const r of runs) if (r.b) {
-        const s0 = sd.mark[r.s], s1 = sd.mark[r.e + 1], len = s1 - s0, off = 1.7, Q = [];
-        for (let i = 0, n = Math.max(2, Math.ceil(len / 3)); i <= n; i++) { const q = at(s0 + len * i / n); let d = off; for (let k = 0; k < 4 && dist(q.p[0] + q.n[0] * d, q.p[1] + q.n[1] * d) < d * 0.8; k++) d *= 0.7; Q.push([q.p[0] + q.n[0] * d, q.p[1] + q.n[1] * d]); }
-        out.push(line(Q, '#777', 0.25, { dash: r.b > 0 ? [2.6, 1.6] : [0.5, 1.2], o: 'ukos' }));
-        const n = Math.max(1, Math.round(len / 70)); for (let i = 0; i < n; i++) items.push({ key: key + 'u' + r.s + i, at, s: s0 + len * (i + 0.5) / n, span: len / n, r: 2.5, kind: 'bevel', b: r.b });
+      const main = c.mid ? true : o.name(p.id) === o.name(other.piece) ? (me ? c.rise < 0 : c.rise >= 0) : o.rank(p.id) < o.rank(other.piece), B = cuts(c, o.bevel, main), runs = []; B.forEach(([a, b], i) => { const r = runs[runs.length - 1], k = Math.sign(a) || Math.sign(b); if (Math.sign(a) * Math.sign(b) < 0) a = b; if (r && r.k === k) { r.e = i; r.B.push([a, b]); } else runs.push({ k, s: i, e: i, B: [[a, b]] }); });
+      // proužek podél hrany: je tak široký, o kolik se posune spodní hrana pěny; kde se úhel zmenšuje, zužuje se do ztracena
+      for (const r of runs) if (r.k) {
+        const s0 = sd.mark[r.s], s1 = sd.mark[r.e + 1], len = s1 - s0, In = [], Out = [], deg = (x) => { let q = r.s; while (q < r.e && sd.mark[q + 1] < x) q++; const [a, b] = r.B[q - r.s], t = Math.max(0, Math.min(1, (x - sd.mark[q]) / (sd.mark[q + 1] - sd.mark[q] || 1))); return Math.abs(a + t * (b - a)); };
+        for (let i = 0, n = Math.max(2, Math.ceil(len / 2.5)); i <= n; i++) { const x = s0 + len * i / n, q = at(x); let d = Math.min(6, (o.foam || 5) * Math.tan(deg(x) * Math.PI / 180)); const bad = () => { const x = q.p[0] + q.n[0] * d, y = q.p[1] + q.n[1] * d; return !inside(x, y) || dist(x, y) < d * 0.8; }; for (let k = 0; k < 9 && d > 0.3 && bad(); k++) d *= 0.7; if (d <= 0.3) d = 0; Out.push(q.p); In.push([q.p[0] + q.n[0] * d, q.p[1] + q.n[1] * d, d]); }
+        if (r.k > 0) { out.push(line([...Out, ...[...In].reverse().map((q) => [q[0], q[1]])], null, 0, { close: true, f: '#dfe3ea', o: 'ukos' }), line(In.map((q) => [q[0], q[1]]), '#777', 0.25, { dash: [2.6, 1.6], o: 'ukos' })); }
+        else { const n = Math.max(2, Math.round(len / 1.8)); for (let i = 0; i <= n; i++) { const q = In[Math.round(i / n * (In.length - 1))], p = Out[Math.round(i / n * (In.length - 1))]; if (q[2] > 0.3) out.push(line([p, [q[0], q[1]]], '#777', 0.25, { o: 'ukos' })); } }
+        // šipky a stupně: u stálého úhlu jednou za kus, u proměnlivého na obou koncích
+        const vary = Math.abs(deg(s0) - deg(s1)) > 4 || r.B.some(([a, b]) => Math.abs(a - b) > 4), n = Math.max(vary ? 2 : 1, Math.round(len / 70)); for (let i = 0; i < n; i++) { const x = s0 + len * (i + 0.5) / n, b = deg(x); if (b >= 8) items.push({ key: key + 'u' + r.s + i, at, s: x, span: len / n, r: 2.5, w: Math.min(6, (o.foam || 5) * Math.tan(b * Math.PI / 180)), kind: 'bevel', b: r.k * Math.max(5, Math.round(b / 5) * 5) }); }
       }
       // lícovací značky
       sd.mark.slice(1, -1).forEach((x) => { const q = at(x), l = depth(q.p[0] + q.n[0] * 4, q.p[1] + q.n[1] * 4) > 1.5 ? 6 : depth(q.p[0] + q.n[0] * 2.5, q.p[1] + q.n[1] * 2.5) > 1 ? 4 : 2; out.push(bar(q, -0.9, l, l > 3 ? 0.95 : 0.6)); for (const d of [0.3, 0.8]) taken.push([q.p[0] + q.n[0] * l * d, q.p[1] + q.n[1] * l * d, 0.9]); });
@@ -82,7 +78,7 @@ export function drawPiece(flat, p, angle, o) {
     if (it.kind === 'nb') { const ux = q.p[0] - x, uy = q.p[1] - y, l = Math.hypot(ux, uy) || 1; out.push(drop(x, y, r, [ux / l, uy / l]), text(it.t, x, y, (it.t.length > 3 ? 2.5 : 3) * k)); }
     if (it.kind === 'twin') { const an = Math.atan2(q.n[0], -q.n[1]), t = [-q.n[1], q.n[0]], c = [q.p[0] + q.n[0] * 3.4 * k, q.p[1] + q.n[1] * 3.4 * k], d = Math.hypot(x - c[0], y - c[1]); if (z.length === 5 && k > 0.45 && d > 3 * k) out.push(arrow([c[0] + t[0] * 0, c[1]], q.n.map((v) => -v), 1.9 * k, '#111', 'popisky')); out.push(text(it.t, x, y, 2.9 * k, { angle: Math.abs(an) > Math.PI / 2 ? an + Math.PI : an })); }
     if (it.kind === 'ease') out.push(text(it.t, x, y, 2.4 * k, { f: '#b3260f' }));
-    if (it.kind === 'bevel') { const s = it.b > 0 ? 1 : -1, exact = o.bevel !== '45'; out.push(arrow([x, exact ? y - 1.1 * k : y], [q.n[0] * s, q.n[1] * s], (exact ? 1.5 : 2.1) * k, '#b4b6ba', 'ukos')); if (exact) out.push(text(Math.abs(it.b) + '°', x, y + 1.6 * k, 2 * k, { f: '#444', o: 'ukos' })); }
+    if (it.kind === 'bevel') { const s = it.b > 0 ? 1 : -1, exact = o.bevel === 'exact'; out.push(arrow([x, exact ? y - 1.1 * k : y], [q.n[0] * s, q.n[1] * s], (exact ? 1.5 : 2.1) * k, '#b4b6ba', 'ukos')); if (exact) out.push(text(Math.abs(it.b) + '°', x, y + 1.6 * k, 2 * k, { f: '#444', o: 'ukos' })); }
   }
   // 4) klínky, kde se na rovné hraně střídají sousedé
   for (const g of groups) { const i = g.loop.findIndex((e) => e.p === g.start), n = g.loop.length, a = R(g.loop[(i + n - 2) % n].p), b = R(g.start), c = R(g.loop[(i + 2) % n].p), u = [b[0] - a[0], b[1] - a[1]], v = [c[0] - b[0], c[1] - b[1]], t = Math.abs(Math.atan2(u[0] * v[1] - u[1] * v[0], u[0] * v[0] + u[1] * v[1])); if (groups.length < 2 || t > 0.65) continue; const l = Math.hypot(c[0] - a[0], c[1] - a[1]) || 1, e = [(c[0] - a[0]) / l, (c[1] - a[1]) / l], m = [e[1], -e[0]], k = inside(b[0] + m[0], b[1] + m[1]) ? 1 : -1; out.push({ d: [['M', b[0] - e[0] * 0.8, b[1] - e[1] * 0.8], ['L', b[0] + e[0] * 0.8, b[1] + e[1] * 0.8], ['L', b[0] + k * m[0] * 4, b[1] + k * m[1] * 4], ['Z']], f: '#000', o: 'znacky' }); }

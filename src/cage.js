@@ -12,7 +12,8 @@ export async function cleanSource(P, T, limit = 45000) {
 // Jedna půlka podle roviny souměrnosti
 export function halve(m, sym) {
   const f = new Float64Array(m.P.length / 3); for (let v = 0; v < f.length; v++) f[v] = m.P[3 * v + sym.axis] - sym.at;
-  const r = cutByField(m, f, { mark: false }), h = keepFaces(r, (t) => r.f[r.T[3 * t]] + r.f[r.T[3 * t + 1]] + r.f[r.T[3 * t + 2]] > 0);
+  const r = cutByField(m, f, { mark: false }); for (let v = 0; v < r.f.length; v++) if (r.f[v] === 0) r.P[3 * v + sym.axis] = sym.at; // i body spojů, které řez nechal kousek vedle
+  const h = keepFaces(r, (t) => r.f[r.T[3 * t]] + r.f[r.T[3 * t + 1]] + r.f[r.T[3 * t + 2]] > 0);
   const size = Math.sqrt(faceData(h).A.reduce((a, b) => a + b, 0)); for (const l of boundaryLoops(h)) for (const v of l.v) if (Math.abs(h.P[3 * v + sym.axis] - sym.at) < size * 0.006) h.P[3 * v + sym.axis] = sym.at;
   h.sel.fill(0); return h;
 }

@@ -1,7 +1,7 @@
 // Modely z více kusů: oříznutí kusu tam, kde sedá na větší, a otisk místa, kam se na něj přilepí.
 import * as THREE from 'three';
 import { MeshBVH } from 'three-mesh-bvh';
-import { makeMesh, orient, components, keepFaces, faceData, edgeMap, unkey, key, refine, splitLong, boundaryLoops, dropCrumbs, cutByField } from './mesh.js';
+import { makeMesh, orient, components, keepFaces, splitEdges, faceData, edgeMap, unkey, key, refine, splitLong, boundaryLoops, dropCrumbs, cutByField } from './mesh.js';
 import { unhalve } from './cage.js';
 
 const sum = (A) => A.reduce((s, x) => s + x, 0);
@@ -45,6 +45,48 @@ export function seats(m, sym, tol) {
       // uzavřít kus pod povrchem: okraj se protáhne dovnitř a zaslepí
       const P = [...mb.P], T = [...mb.T], E = edgeMap(mb), dir = new Set(); for (let i = 0; i < mb.T.length; i++) { const x = mb.T[i], y = mb.T[i % 3 === 2 ? i - 2 : i + 1]; if (E.get(key(x, y)).length === 1) dir.add(x + ',' + y); } const deep = 4 * tol;
       for (const { l, q } of hit) { const L = l.v[0] === l.v[l.v.length - 1] ? l.v.slice(0, -1) : l.v, k = L.length, g = [0, 0, 0]; let N = [0, 0, 0]; q.forEach((x) => { const u = Math.hypot(...x[2]) || 1; for (let e = 0; e < 3; e++) N[e] += x[2][e] / u; }); const u = Math.hypot(...N) || 1; N = N.map((x) => x / u); const o = P.length / 3; for (const v of L) for (let e = 0; e < 3; e++) { const x = mb.P[3 * v + e] - N[e] * deep; P.push(x); g[e] += x / k; } P.push(...g); for (let i = 0; i < k; i++) { const x = L[i], y = L[(i + 1) % k], X = o + i, Y = o + (i + 1) % k, z = o + k; if (dir.has(x + ',' + y)) T.push(y, x, X, y, X, Y, Y, X, z); else T.push(x, y, Y, x, Y, X, X, Y, z); } }
-      const e = signed(makeMesh(P, T)), G = new Float32Array(n).fill(1e3); let any = false; for (let v = 0; v < n; v++) if (of[v] === c) { G[v] = e(m.P[3 * v], m.P[3 * v + 1], m.P[3 * v + 2])[0]; if (G[v] < 0) any = true; } if (any) out.push({ face: f, on: own.findIndex((_, t) => id[t] === c), g: G }); break; } }
+      const e = signed(makeMesh(P, T)), G = new Float32Array(n).fill(1e3); let any = false; // dál od okraje, kterým kus dosedá, otisk být nemůže
+      const O = hit.map(({ l }) => { const c1 = [0, 1, 2].map((d) => l.v.reduce((s, v) => s + mb.P[3 * v + d], 0) / l.v.length); return [c1, Math.max(...l.v.map((v) => Math.hypot(...c1.map((x, d) => mb.P[3 * v + d] - x)))) * 1.15 + tol]; }), close = (v) => O.some(([c1, r]) => Math.hypot(...c1.map((x, d) => m.P[3 * v + d] - x)) < r);
+      for (let v = 0; v < n; v++) if (of[v] === c && close(v)) { G[v] = e(m.P[3 * v], m.P[3 * v + 1], m.P[3 * v + 2])[0]; if (G[v] < 0) any = true; } if (any) out.push({ face: f, on: own.findIndex((_, t) => id[t] === c), g: G }); break; } }
   return out;
+}
+
+// --- přidání a sloučení objektů --------------------------------------------------
+export const joinMeshes = (L) => { const r = join(L); return { ...makeMesh(r.P, r.T), S: r.S, H: r.H }; };
+// Otvory, které leží uvnitř druhého tělesa, se před sloučením zaslepí
+function capInside(m, d) {
+  const P = [...m.P], T = [...m.T], E = edgeMap(m), dir = new Set(); for (let i = 0; i < m.T.length; i++) { const a = m.T[i], b = m.T[i % 3 === 2 ? i - 2 : i + 1]; if (E.get(key(a, b)).length === 1) dir.add(a + ',' + b); } let n = 0;
+  for (const l of boundaryLoops(m)) { const V = l.v[0] === l.v[l.v.length - 1] ? l.v.slice(0, -1) : l.v; if (V.filter((v) => d(m.P[3 * v], m.P[3 * v + 1], m.P[3 * v + 2])[0] < 0).length < 0.7 * V.length) continue; const o = P.length / 3; P.push(...[0, 1, 2].map((k) => sum(V.map((v) => m.P[3 * v + k])) / V.length)); V.forEach((a, i) => { const b = V[(i + 1) % V.length]; if (dir.has(a + ',' + b)) T.push(b, a, o); else T.push(a, b, o); }); n++; } return n ? makeMesh(P, T) : m;
+}
+const ring = (l) => (l.v[0] === l.v[l.v.length - 1] ? l.v.slice(0, -1) : l.v);
+// Síť se zjemní jen kolem místa, kudy povede řez; jinde zůstane, jak je
+function around(m, d, L) {
+  for (let it = 0; it < 7; it++) { const F = new Map(), f = (v) => { let x = F.get(v); if (x === undefined) F.set(v, x = Math.abs(d(m.P[3 * v], m.P[3 * v + 1], m.P[3 * v + 2])[0])); return x; }, s = new Map(); for (const k of edgeMap(m).keys()) { const [a, b] = unkey(k), q = [0, 1, 2].map((i) => (m.P[3 * a + i] + m.P[3 * b + i]) / 2), l = Math.hypot(...[0, 1, 2].map((i) => m.P[3 * a + i] - m.P[3 * b + i])); if (l > L && Math.abs(d(...q)[0]) < 0.5 * l + 0.4 * L && Math.min(f(a), f(b)) < l + L) s.set(k, q); } if (!s.size || m.T.length > 60000) break; m = splitEdges(m, s); } return m;
+}
+// Stáhne krátké hrany, které zbyly po řezu; spoje a tvar zůstanou
+function shorts(m, L) {
+  let { T, S, H } = m; const { P } = m, len = (a, b) => Math.hypot(...[0, 1, 2].map((d) => P[3 * a + d] - P[3 * b + d])); for (let it = 0; it < 12; it++) {
+    const E = edgeMap({ T }), nb = new Map(), tied = new Set(), rim = new Set(), to = new Map(), busy = new Set(); for (const [k, F] of E) { const [a, b] = unkey(k); for (const [x, y] of [[a, b], [b, a]]) (nb.get(x) || nb.set(x, new Set()).get(x)).add(y); if (S.has(k) || H.has(k)) { tied.add(a); tied.add(b); } if (F.length === 1) { rim.add(a); rim.add(b); } }
+    for (const [k, F] of [...E].filter(([k]) => len(...unkey(k)) < L).sort((x, y) => len(...unkey(x[0])) - len(...unkey(y[0])))) { let [a, b] = unkey(k); if (rim.has(b) || (tied.has(b) && !tied.has(a))) [a, b] = [b, a]; if (rim.has(b) || (tied.has(b) && !S.has(k))) continue; if ([a, b, ...nb.get(a), ...nb.get(b)].some((v) => busy.has(v)) || [...nb.get(a)].filter((v) => nb.get(b).has(v)).length !== F.length) continue; to.set(b, a); for (const v of [a, b, ...nb.get(a), ...nb.get(b)]) busy.add(v); }
+    if (!to.size) break; const id = (v) => to.get(v) ?? v, R = []; for (let i = 0; i < T.length; i += 3) { const q = [id(T[i]), id(T[i + 1]), id(T[i + 2])]; if (q[0] !== q[1] && q[1] !== q[2] && q[0] !== q[2]) R.push(...q); } const mv = (Q) => new Set([...Q].map((k) => { const [u, v] = unkey(k).map(id); return u === v ? -1 : key(u, v); }).filter((k) => k >= 0)); T = Uint32Array.from(R); S = mv(S); H = mv(H);
+  } return dropCrumbs({ ...makeMesh(P, T), S, H }, 0);
+}
+// Sloučí dva povrchy do jednoho: z obou zůstane to, co je vně toho druhého, a řezy se spojí. Vrací síť se spojem v místě napojení, null, když se neprotínají, nebo 'okraj', když řez vede přes okraj.
+export function unite(A, B, step = 0.1) {
+  const a0 = orient({ ...makeMesh(A.P, A.T), S: new Set(A.S), H: new Set(A.H) }), b0 = orient({ ...makeMesh(B.P, B.T), S: new Set(B.S), H: new Set(B.H) }), dA = signed(a0), dB = signed(capInside(b0, dA)), size = Math.sqrt(sum(faceData(b0).A));
+  const cut = (m, d) => { const r0 = around(m, d, size * step), n = r0.P.length / 3, F = new Float64Array(n); for (let v = 0; v < n; v++) F[v] = d(r0.P[3 * v], r0.P[3 * v + 1], r0.P[3 * v + 2])[0] || 1e-9; const E = edgeMap(r0); let x = 0, rim = 0; for (const [k, L] of E) { const [p, q] = unkey(k); if (F[p] * F[q] < 0 && Math.abs(F[p]) + Math.abs(F[q]) < size * 0.5) { x++; if (L.length === 1) rim++; } } if (x < 3) return null; if (rim) return 'okraj'; const r = cutByField(r0, F, { mark: false }); return keepFaces(r, (t) => r.f[r.T[3 * t]] + r.f[r.T[3 * t + 1]] + r.f[r.T[3 * t + 2]] > 0); };
+  const a = cut(a0, dB), b = cut(b0, dA); if (a === 'okraj' || b === 'okraj') return 'okraj'; if (!a || !b) return null; const n = a.P.length / 3, m = join([a, b]), P = m.P, T = [...m.T], S = new Set(m.S), H = new Set(m.H), gap = (u, v) => Math.hypot(P[3 * u] - P[3 * v], P[3 * u + 1] - P[3 * v + 1], P[3 * u + 2] - P[3 * v + 2]);
+  // napojí se okraje, které řezem vznikly: leží na povrchu druhého tělesa
+  const la = boundaryLoops(a).map(ring).filter((V) => V.length > 2 && V.filter((v) => Math.abs(dB(a.P[3 * v], a.P[3 * v + 1], a.P[3 * v + 2])[0]) < size * 0.03).length > 0.7 * V.length), lb = boundaryLoops(b).map(ring).filter((V) => V.length > 2 && V.filter((v) => Math.abs(dA(b.P[3 * v], b.P[3 * v + 1], b.P[3 * v + 2])[0]) < size * 0.03).length > 0.7 * V.length).map((V) => V.map((v) => v + n)); if (!la.length || !lb.length) return null;
+  const mid = (V) => [0, 1, 2].map((d) => sum(V.map((v) => P[3 * v + d])) / V.length), used = new Set(); let done = 0;
+  for (const X of la) { const c = mid(X); let best = null; lb.forEach((Y, i) => { if (used.has(i)) return; const q = mid(Y), d = Math.hypot(...q.map((x, j) => x - c[j])); if (!best || d < best.d) best = { d, i }; }); if (!best) continue; used.add(best.i); let Y = lb[best.i], j0 = 0; for (let j = 1; j < Y.length; j++) if (gap(X[0], Y[j]) < gap(X[0], Y[j0])) j0 = j; Y = [...Y.slice(j0), ...Y.slice(0, j0)];
+    // stejný směr obcházení
+    const go = (Z) => { const q = Math.max(1, Math.round(X.length / 8)), r = Math.max(1, Math.round(Z.length / 8)); return gap(X[q % X.length], Z[r % Z.length]); }, R = [Y[0], ...Y.slice(1).reverse()]; if (go(R) < go(Y)) Y = R;
+    let i = 0, j = 0; while (i < X.length || j < Y.length) { const x = X[i % X.length], y = Y[j % Y.length], x1 = X[(i + 1) % X.length], y1 = Y[(j + 1) % Y.length], nx = i < X.length && (j >= Y.length || gap(x1, y) <= gap(x, y1)); if (nx) { T.push(x, x1, y); i++; } else { T.push(x, y1, y); j++; } } X.forEach((v, q) => { const k = key(v, X[(q + 1) % X.length]); S.add(k); }); done++; } if (!done) return null;
+  // trojúhelníky v napojení jsou jen proužek: body druhého okraje se svaří na první. Když by tím vznikla nečistá síť, proužek zůstane.
+  const All = la.flat(), out = (near) => {
+    const to = new Map(); for (const i of used) for (const v of lb[i]) { let b1 = null; for (const u of All) { const d = gap(u, v); if (!b1 || d < b1[0]) b1 = [d, u]; } if (b1[0] < near) to.set(v, b1[1]); } const id = (v) => to.get(v) ?? v, T2 = [], seen = new Set(); for (let t = 0; t < T.length; t += 3) { const q = [id(T[t]), id(T[t + 1]), id(T[t + 2])]; if (q[0] === q[1] || q[1] === q[2] || q[0] === q[2]) continue; const k = [...q].sort((u, v) => u - v).join(); if (seen.has(k)) continue; seen.add(k); T2.push(...q); }
+    const mv = (Q) => new Set([...Q].map((k) => { const [u, v] = unkey(k).map(id); return u === v ? -1 : key(u, v); }).filter((k) => k >= 0)), r = { ...makeMesh(P, T2), S: mv(S), H: mv(H) }, E = edgeMap(r); for (const Q of [r.S, r.H]) for (const k of Q) if (E.get(k)?.length !== 2) Q.delete(k); if ([...E.values()].some((L) => L.length > 2)) return null;
+    const o = orient(r), full = dropCrumbs({ ...o, S: r.S, H: r.H, sel: new Uint8Array(o.T.length / 3) }, 0.0004), slim = shorts(full, size * step * 0.3); return [...edgeMap(slim).values()].some((L) => L.length > 2) ? full : slim;
+  }; return out(size * step * 0.45) || out(size * step * 0.15) || out(0);
 }

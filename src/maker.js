@@ -1,6 +1,6 @@
 // Skládačka: maska z vybraných částí obličeje. Všechny části sdílejí jednu síť s pojmenovanými body,
 // takže se sousední díly vždycky potkají, ať se vybere cokoli. Rohy, uši a ozdoby se usadí na hotový povrch.
-import { human, beast, nares, MASKS } from './masks.js'; import { pts, smoothed } from './lowpoly.js'; import { SHAPES } from './shapes.js'; import { cover } from './cover.js'; import { restyle, finer } from './styles.js';
+import { human, beast, nares, MASKS } from './masks.js'; import { pts, smoothed } from './lowpoly.js'; import { makeMesh, key } from './mesh.js'; import { SHAPES } from './shapes.js'; import { cover } from './cover.js'; import { restyle, finer } from './styles.js';
 const { hypot, sin, cos, PI, max, min, abs } = Math;
 
 // --- co se dá vybrat -------------------------------------------------------
@@ -112,6 +112,13 @@ function extra(h, body, c, x) {
   }
   function put(v) { let q = v.map((y, d) => (y - A[d]) * size); q = turn(q, 0, up * 12 * PI / 180 * (at ? 0 : 1)); q = pair ? turn(q, 2, -tilt) : turn(q, 0, tilt); return q.map((y, d) => y + to[d]); }
   return L.map((m) => { const P = m.P.slice(), n = P.length / 3, two = !!m.two; for (let i = 0; i < n; i++) { const s = two && i >= n / 2 ? -1 : 1, v = put([s * P[3 * i], P[3 * i + 1], P[3 * i + 2]]); P[3 * i] = s * v[0]; P[3 * i + 1] = v[1]; P[3 * i + 2] = v[2]; } return { ...m, P, half: undefined }; });
+}
+
+// Doplněk jako samostatný objekt pro přidání k libovolnému modelu: kostra jedné strany, místo a směr patky
+export function extraMesh(c, id) {
+  const V = EXTRA[c].v[id], [k, ix] = V[0].split('.'), L = ix.split('+').map((i) => made(k)[+i]), at = L[0].foot.at, [up] = dirOf(at), P = [], T = [], S = [];
+  for (const m of L) { const n = m.two ? m.P.length / 6 : m.P.length / 3, o = P.length / 3; for (let i = 0; i < 3 * n; i++) P.push(m.P[i]); for (let i = 0; i < m.T.length; i += 3) if (m.T[i] < n) T.push(m.T[i] + o, m.T[i + 1] + o, m.T[i + 2] + o); for (const [a, b, l] of m.E || []) if (a < n && l <= 0) S.push([a + o, b + o]); }
+  const g = smoothed({ P, T, E: S.map(([a, b]) => [a, b, -1]) }, { levels: 1, level: 0 }).cage, r = makeMesh(g.P, g.T); for (const [a, b] of g.S) r.S.add(key(a, b)); for (const [a, b] of g.H) r.H.add(key(a, b)); return { t: V[1], cage: r, at, up };
 }
 
 // Ze zadání udělá kusy jako hotová maska: obličej a k němu usazené doplňky

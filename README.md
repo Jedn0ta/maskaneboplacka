@@ -4,7 +4,7 @@ Dříve Maska nebo placka.
 
 Webová aplikace, která z 3D modelu připraví střih z EVA pěny: maska, helma, zbroj, zbraň, cokoli. Žádný typ se nevybírá, střih se navrhne podle tvaru. Celá je v jednom souboru `dist/index.html`, stačí ho nahrát na web. Model se zpracuje v prohlížeči a nikam se neposílá.
 
-## Co umí (verze 0.11.0)
+## Co umí (verze 0.12.0)
 
 Studio má dvě pracovní plochy a přepíná se mezi nimi nahoře. **Model** je tvar v prostoru, **Podložka** nese hotové díly střihu. Jdou zobrazit i vedle sebe, nástroje pak patří té ploše, na kterou se kliklo naposled.
 
@@ -16,6 +16,11 @@ Studio má dvě pracovní plochy a přepíná se mezi nimi nahoře. **Model** je
 - **Skládačka masky:** hlava, obočí, oči, nos, tváře, ústa, brada (nebo čenich) z různých předloh, posuvníky, uši, rohy, zuby a ozdoby, náhodná maska. Části sdílejí jednu síť, takže sousední díly na sebe vždycky navazují. Doplňky se usadí na povrch. Do skládačky jde otevřít i většina hotových masek.
 - **Zakrytí hlavy:** maska může končit u čela, sahat až na temeno, nebo být na celou hlavu. Navazuje na okraj jakéhokoli obličeje a čelo zvířat se zvedne, aby se hlava vešla.
 - **Vzory střihu:** stejný tvar rozdělený pokaždé jinak: po tvaru, pásy, lamely, žebra, plošky. Každý vzor má čtyři stupně podle počtu dílů. Posunuté body při přepnutí zůstanou.
+- **Tvarování obličeje:** posuvníky pro čelo, obočí, oči, nos, líce, ústa, čelist a bradu na hotových maskách i na nahraném modelu. Kde co na obličeji je, aplikace odhadne a popisky jdou přetáhnout.
+- **Úprava části:** vybraný kus (nebo celý objekt) se zvětší, nafoukne, zúží, ohne nebo zkroutí.
+- **Objekty:** k modelu se přidá těleso, ucho, roh nebo další soubor. Buď se ořízne podle povrchu a lepí se zvlášť, nebo se s modelem sloučí do jednoho povrchu.
+- **Maska z objektu:** z plného tělesa odřízne zadek, přidá otvory pro oči a ústa a nastaví velikost podle hlavy.
+- **Úkosy:** jen 45°, plynulé (náklon se mezi značkami mění a proužek u hrany se zužuje), nebo popsané ve stupních. Lepicí značky jdou zhustit.
 - **Kontrola ohybu a pohled Po slepení:** z plochých dílů a úhlů řezu se spočítá klidový tvar pružné pěny dané tloušťky (na gumě, nenahřáté). Výsledek se porovná s modelem a díly, které tvar neudrží, se označí.
 - **Prázdný projekt:** studio bez modelu, vloží se základní tvar (obličej, zvíře, plát, kvádr, válec, koule, roh) a upravuje se po bodech
 - **Kostra:** nahraný OBJ, STL nebo GLB se převede na síť o stovkách trojúhelníků. Oblost mezi body se nastavuje posuvníkem.
@@ -71,6 +76,8 @@ npm run build
 | `src/attach.js`, `src/seat.js` | modely z více kusů: oříznutí na povrchu, otisk pro přilepení, skryté kusy |
 | `src/masks.js`, `src/lowpoly.js` | předlohy masek z pojmenovaných bodů se spoji a jejich vyhlazení; náhledy jsou v `src/nahledy` |
 | `src/maker.js`, `src/making.js` | skládačka: části, posuvníky, usazení doplňků a její panel |
+| `src/form.js` | tvarování obličeje a částí, odhad obličeje, otvory masky z objektu |
+| `src/cuts.js` | úkosy hran |
 | `src/glue.js` | pohled Po slepení |
 | `src/films.js` | ukázky a jejich přehrávač |
 | `src/horn.js` | osa rohu a dělení na pruhy |

@@ -1,7 +1,7 @@
 // Výpočet střihu mimo hlavní vlákno: rozložení, listy, PDF a SVG
 import { layFlat, reshape } from './flat.js';
 import { glue } from './glue.js';
-import { bevel } from './pattern.js';
+import { lom } from './cuts.js';
 import { seatLines } from './seat.js';
 import { drawPiece } from './pattern.js';
 import { pack } from './pack.js';
@@ -12,7 +12,7 @@ let last = null; const name = (n) => 'A' + (n + 1);
 async function run(d) {
   if (d.op === 'flat') {
     const m = { P: d.P, T: d.T, S: new Set(d.S), H: new Set(), sel: new Uint8Array(d.T.length / 3) };
-    const res = last?.k === d.k ? last.res : layFlat(m, { scale: d.scale, foam: d.foam, bend: d.bend, sym: d.sym }), num = res.pieces.map((p) => (p.f0 === undefined ? -1 : d.label[p.f0])), { W, H } = PAPER[d.paper], ok = res.pieces.filter((p) => p.loops.length);
+    const res = last?.k === d.k ? last.res : layFlat(m, { scale: d.scale, foam: d.foam, bend: d.bend, sym: d.sym, step: d.step }), num = res.pieces.map((p) => (p.f0 === undefined ? -1 : d.label[p.f0])), { W, H } = PAPER[d.paper], ok = res.pieces.filter((p) => p.loops.length);
     const base = ok.map((p) => ({ id: p.id, n: num[p.id], v: p.loops.map((L) => L.map((e) => e.sv)), nb: p.loops.map((L) => L.map((e) => (e.nb < 0 ? e.nb : num[e.nb]))), loops: p.loops.map((L) => Float64Array.from(L.flatMap((e) => e.p0 || e.p))) })), by = new Map(base.map((p) => [p.id, p])), seat = new Map(), rep = new Map(),  names = [], counts = new Map(); for (const s of d.seats || []) for (const [pid, o] of seatLines(res, d.T, s.g)) (seat.get(pid) || seat.set(pid, []).get(pid)).push({ t: s.t, ...o });
     { const same = d.once && base.length > 1 ? twins(base.filter((p) => !seat.has(p.id))) : null; for (const p of base) rep.set(p.n, same?.get(p.n) ?? p.n); } const solo = base.filter((p) => rep.get(p.n) === p.n), as = assign(solo, d.mat, d.paper, W, H), ek = JSON.stringify([...as.D]);
     { const own = [], seq = []; for (const p of [...solo].sort((a, b) => a.n - b.n)) { const q = d.parts?.[p.n] ?? 0; seq[q] = (seq[q] || 0) + 1; own[p.n] = (d.names?.[p.n] || 'A1').replace(/\d+$/, '') + seq[q]; } for (const [n, r] of rep) { names[n] = own[r]; counts.set(r, (counts.get(r) || 0) + 1); } }
@@ -27,7 +27,7 @@ async function run(d) {
     return { lay: { ...lay, place: lay.place.map((p) => ({ ...p, id: num[p.id] })) }, draw: [...draw].map(([i, q]) => [num[i], q]), out, uv, names, rep: [...rep], counts: [...counts], lost: as.lost, hand: !!as.fixed, pieces: res.pieces.map((p) => ({ n: num[p.id], area: p.area, stretch: p.stretch || 0, gap: p.gap, flips: p.flips || 0, cross: !!p.cross, problem: p.problem })) };
   }
   const { lay, draw, d: o, num, nm, ct, only, part } = last;
-  if (d.op === 'glue') { const s = o.scale, q = glue({ T: last.m.T, P: Float64Array.from(last.m.P, (x) => x * s) }, last.res, (c, i) => Math.abs(bevel(c.seg[i].angle, o.bevel, true)) + Math.abs(bevel(c.seg[i].angle, o.bevel, false)), { sym: o.sym && { axis: o.sym.axis, at: o.sym.at * s }, foam: o.foam, strap: !!d.strap }); return { P: q.P.map((x) => x / s), mean: q.mean, max: q.max, parts: q.parts.map((p) => [num[p.id], p.mean, p.max]) }; }
+  if (d.op === 'glue') { const s = o.scale, q = glue({ T: last.m.T, P: Float64Array.from(last.m.P, (x) => x * s) }, last.res, (c, i, t) => lom(c, i, t, o.bevel), { sym: o.sym && { axis: o.sym.axis, at: o.sym.at * s }, foam: o.foam, strap: !!d.strap }); return { P: q.P.map((x) => x / s), mean: q.mean, max: q.max, parts: q.parts.map((p) => [num[p.id], p.mean, p.max]) }; }
   if (d.op === 'svg') return svg(lay, draw, nm);
   const sh = [cover(lay, draw, o.paper, { ...d.cover, sym: !!o.sym, bevel: o.bevel, seats: o.seats, dup: draw.size < last.res.pieces.filter((p) => p.loops.length).length }), guide(last.res, last.m, o.paper, { scale: o.scale, sym: o.sym, foam: o.foam, circ: d.cover.circ, dims: d.cover.dims, hood: d.cover.hood, name: nm, count: ct, only: (i) => only.has(i), part, seats: o.seats, rank: (i) => num[i] })]; lay.groups.forEach((g, gi) => { for (let r = 0; r < g.rows; r++) for (let c = 0; c < g.cols; c++) sh.push(sheet(lay, draw, o.paper, gi, c, r)); });
   return pdf(sh, d.cover.title);

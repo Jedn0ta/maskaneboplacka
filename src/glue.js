@@ -12,7 +12,7 @@ function factor(n, rows) {
   const y = new Float64Array(n); return (B, X, d) => { for (let i = 0; i < n; i++) { const a = at[i] - lo[i]; let s = B[3 * ord[i] + d]; for (let k = lo[i]; k < i; k++) s -= L[a + k] * y[k]; y[i] = s / L[a + i]; } for (let i = n - 1; i >= 0; i--) { const a = at[i] - lo[i], v = (y[i] /= L[a + i]); for (let k = lo[i]; k < i; k++) y[k] -= L[a + k] * v; } for (let i = 0; i < n; i++) X[3 * ord[i] + d] = y[i]; };
 }
 
-// m: jemná síť v mm, res: výsledek layFlat nad ní, joint(c, i) → úhel spoje ve stupních v úseku i, sym: souměrnost (at v mm), foam: tloušťka v mm
+// m: jemná síť v mm, res: výsledek layFlat nad ní, joint(c, i, t) → úhel spoje ve stupních v úseku i, t 0 až 1 místo v něm, sym: souměrnost (at v mm), foam: tloušťka v mm
 export function glue(m, res, joint, { sym = null, steps = 260, foam = 5, strap = false } = {}) {
   const { T } = m, n = m.P.length / 3, P0 = m.P, P = Float64Array.from(P0), E = edgeMap(m), { U, cv, pid, where } = res, bad = new Set(res.pieces.filter((p) => p.problem || p.cross).map((p) => p.id)), corner = (f, v) => { for (let j = 0; j < 3; j++) if (T[3 * f + j] === v) return cv[3 * f + j]; }, opp = (f, a, b) => { for (let j = 0; j < 3; j++) { const v = T[3 * f + j]; if (v !== a && v !== b) return v; } };
   const len3 = (a, b) => Math.hypot(P0[3 * a] - P0[3 * b], P0[3 * a + 1] - P0[3 * b + 1], P0[3 * a + 2] - P0[3 * b + 2]), rest = (f, a, b) => { if (bad.has(pid[f])) return len3(a, b); const x = corner(f, a), y = corner(f, b); return Math.hypot(U[2 * x] - U[2 * y], U[2 * x + 1] - U[2 * y + 1]); };
@@ -21,7 +21,7 @@ export function glue(m, res, joint, { sym = null, steps = 260, foam = 5, strap =
   // tah: pružiny po stranách trojúhelníků; ohyb: hrana se dvěma ploškami
   const Sp = []; for (let i = 0; i < T.length; i++) { const f = (i / 3) | 0, a = T[i], b = T[i % 3 === 2 ? i - 2 : i + 1], l = side[i] || 1e-3; Sp.push([a, b, l, Math.min(40, area[f] / (l * l))]); } const D = foam * foam / (12 * (1 - 0.09)), H = [];
   for (const [k, L] of E) {
-    const [a, b] = unkey(k), w0 = where.get(k), w = w0?.[0].ok ? w0 : null, e = rest(L[0], a, b) || 1; let th = 0; if (w) { const [ch, i] = w, x = (ch.A[i] + ch.A[i + 1]) / 2; let s = 0; while (s < ch.seg.length - 1 && ch.seg[s].b < x) s++; th = joint(ch, s) * Math.PI / 180; }
+    const [a, b] = unkey(k), w0 = where.get(k), w = w0?.[0].ok ? w0 : null, e = rest(L[0], a, b) || 1; let th = 0; if (w) { const [ch, i] = w, x = (ch.A[i] + ch.A[i + 1]) / 2; let s = 0; while (s < ch.seg.length - 1 && ch.seg[s].b < x) s++; const z = ch.seg[s]; th = joint(ch, s, (x - z.a) / (z.b - z.a || 1)) * Math.PI / 180; }
     const half = L.length === 1 && w && sym; if (L.length !== 2 && !half) continue; const c = opp(L[0], a, b), c1 = cot(L[0], a, b, c), c2 = cot(L[0], b, a, c); let V, A; if (half) { V = [[a, c2], [b, c1], [c, -c1 - c2]]; A = 2 * area[L[0]]; } else { const d = opp(L[1], a, b); if (c === undefined || d === undefined || c === d) continue; const c3 = cot(L[1], a, b, d), c4 = cot(L[1], b, a, d); V = [[a, c2 + c4], [b, c1 + c3], [c, -c1 - c2], [d, -c3 - c4]]; A = area[L[0]] + area[L[1]]; }
     H.push({ V, w: (half ? 2 : 1) * 3 * D / A, half, len: e, t: (half ? 1 : 2) * e * Math.sin(th / 2), f: L[0], g: L[1], cut: !!w });
   }

@@ -1,6 +1,6 @@
 // Základní masky: ručně stavěné z rovných ploch. Obličej má všude stejnou šířku (156 mm), podle ní se nastaví velikost.
 import { Half, pts, faces, mirrored, rings, horn, ear, bead, bowl, joined, smoothed } from './lowpoly.js';
-import { key, makeMesh, orient, dropDangling, dropCrumbs } from './mesh.js';
+import { key, makeMesh, edgeMap, orient, dropDangling, dropCrumbs } from './mesh.js';
 import { seatParts } from './attach.js';
 import { tidy } from './auto.js';
 import { halve } from './cage.js';
@@ -150,5 +150,5 @@ export function maskMesh(k, level = 0, deg = MASKS[k]?.c || 50) {
 // Kostra hotové masky připravená pro aplikaci: kusy usazené na sebe, jen pravá půlka
 export function maskCage(d, sym) {
   const set = (L) => new Set(L.map(([a, b]) => key(a, b))), c = { ...makeMesh(d.cage.P, d.cage.T), S: set(d.cage.S), H: set(d.cage.H) }, q = seatParts(c, 0.22).src, m = dropCrumbs(orient({ ...makeMesh(q.P, q.T), S: new Set(q.S), H: new Set(q.H) }), 0.0004);
-  const c2 = sym ? halve(m, sym) : m; return dropDangling({ ...c2, S: tidy({ ...c2, S: new Set() }, c2.S, 0.0012) });
+  const c2 = sym ? halve(m, sym) : m; const E = edgeMap(c2), S = new Set([...c2.S].filter((k) => E.get(k)?.length !== 1)); return dropDangling({ ...c2, S: tidy({ ...c2, S: new Set() }, S, 0.0012) });
 }
