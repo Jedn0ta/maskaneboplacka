@@ -4,7 +4,7 @@ Dříve Maska nebo placka.
 
 Webová aplikace, která z 3D modelu připraví díly na masku nebo cosplay doplněk z EVA pěny. Celá je v jednom souboru `dist/index.html`, stačí ho nahrát na web. Model se zpracuje v prohlížeči a nikam se neposílá.
 
-## Co umí (verze 0.5.5)
+## Co umí (verze 0.6.0)
 
 Studio má dvě pracovní plochy a přepíná se mezi nimi nahoře. **Model** je tvar v prostoru, **Podložka** nese hotové díly střihu. Jdou zobrazit i vedle sebe, nástroje pak patří té ploše, na kterou se kliklo naposled.
 
@@ -13,7 +13,7 @@ Studio má dvě pracovní plochy a přepíná se mezi nimi nahoře. **Model** je
 - **Kostra:** nahraný OBJ, STL nebo GLB se převede na síť o stovkách trojúhelníků. Oblost mezi body se nastavuje posuvníkem.
 - **Úpravy bodů:** výběr bodů, hran, plošek a dílů, posun tažením i číslem, otočení, měřítko, měkký dosah, přidání, sloučení a smazání bodů, překlopení hran, vytažení okraje, štětce, nůž, rovný řez, laso, měření
 - **Souměrnost:** upravuje se jedna půlka, druhá se zrcadlí
-- **Spoje** (hrany, kde se díly slepí): automatický návrh, kreslení kliknutím i tažením, díl z vybraných plošek, srovnání bodů podél spojů, pruhy pro rohy a koule
+- **Spoje** (hrany, kde se díly slepí): automatický návrh po výrazných hranách tvaru (díl se smí ohýbat, ale ne natahovat), hladké křivky místo lomených čar, kreslení kliknutím i tažením, díl z vybraných plošek, srovnání bodů podél spojů, pruhy pro rohy a koule
 - **Velikost:** podle obvodu hlavy, tloušťky pěny a vůle, nebo podle rozměru v cm
 
 **Podložka (střih)**
@@ -21,8 +21,11 @@ Studio má dvě pracovní plochy a přepíná se mezi nimi nahoře. **Model** je
 - **Rozložení:** díly se rozloží samy, pak jdou posouvat a otáčet. Ruční rozložení vydrží i úpravy modelu, přesune se jen to, co se už nevejde. Překryv se hlásí a netiskne.
 - **Obrys:** body obrysu jdou posunout nebo přidat. Na spoji se zároveň upraví i sousední díl, aby hrany dál seděly (dá se vypnout). Úprava obrysu mění jen střih, ne 3D model.
 - **Rozříznutí:** čára přes díl udělá spoj i na modelu, čára končící uvnitř dílu zářez
-- **Značení:** sousedé, lícovací značky, úkosy, rozdíly délek hran v mm
-- **Výstup:** PDF v měřítku 1:1 na A4, A3 nebo US Letter s úvodním listem, SVG s vrstvami, upravený model jako OBJ
+- **Značení:** kapky s číslem souseda, proužky přes hranu, úkosy 45° nebo přesný úhel, rozdíly délek hran v mm
+- **Stejné díly** (žebra dýně, pruhy koule) se tisknou jednou s počtem kusů
+- **Výstup:** PDF v měřítku 1:1 na A4, A3, US Letter nebo vcelku pro plotr, na začátku vysvětlivky, přehled skládání obou půlek a tabulka velikostí, SVG s vrstvami, upravený model jako OBJ
+
+**Pěnkava radí:** pták na ploše dává tipy podle toho, co se zrovna dělá a co na střihu nesedí. Klepnutím na logo se vypne a zapne. Návod po kapitolách je pod F1.
 
 **Projekt:** uložení a otevření souboru `.penkava` (otevře i starší `.placka`) i s ručním rozložením (ze souborů verze 0.2 převede tvar, spoje je potřeba rozvrhnout znovu), zpět a vpřed. Panely jdou odepnout, sbalit, zavřít a rozložení si stránka pamatuje.
 
@@ -53,7 +56,9 @@ npm run build
 | `src/cage.js` | kostra modelu a oblý povrch z ní |
 | `src/edit.js` | úpravy bodů, hran a plošek |
 | `src/horn.js` | osa rohu a dělení na pruhy |
-| `src/segment.js` | automatický návrh spojů, souměrnost |
+| `src/split.js` | dělení na díly: slučuje plošky podle natažení po rozvinutí, zlomů tvaru a délky spojů |
+| `src/fair.js` | hladké spoje a okraje, rohy zůstanou |
+| `src/segment.js` | souměrnost |
 | `src/prepare.js` | čtení souborů, zjednodušení |
 | `src/flat.js` | rozložení do roviny, značky, úhly, rozdíly délek |
 | `src/pattern.js`, `pack.js`, `out.js` | kresba dílu, rozvržení na listy, PDF a SVG |
@@ -61,6 +66,8 @@ npm run build
 | `src/view.js` | 3D pohled |
 | `src/board.js` | podložka: posouvání dílů, úprava obrysu, stříhání |
 | `src/place.js` | poznání dílu po přepočtu, ruční polohy, překryvy |
+| `src/assembly.js` | přehled skládání v PDF |
+| `src/advice.js` | rady a návod |
 | `src/panels.js`, `icons.js` | panely a ikony |
 | `src/app.js`, `index.html`, `style.css` | ovládání a vzhled |
 | `test/` | zkoušky výpočtů na krychli, válci, kouli a rohu |

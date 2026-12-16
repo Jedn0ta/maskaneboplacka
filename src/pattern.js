@@ -13,6 +13,12 @@ export const circle = (x, y, r, a) => { const k = 0.5523 * r; return { d: [['M',
 export const rect = (x, y, w, h, a) => ({ d: [['M', x, y], ['L', x + w, y], ['L', x + w, y + h], ['L', x, y + h], ['Z']], o: 'znacky', ...a });
 export const shift = (p, x, y) => ({ ...p, d: p.d.map((q) => q.map((v, i) => (i ? v + (i % 2 ? x : y) : v))) });
 
+// Zaoblený proužek přes hranu: stejný je na obou dílech a při lepení musí navazovat
+export function bar({ p, n }, a, b, w) { const t = [-n[1], n[0]], k = 0.5523 * w, g = (u, v) => [p[0] + n[0] * u + t[0] * v, p[1] + n[1] * u + t[1] * v]; return { d: [['M', ...g(a, w)], ['L', ...g(b - w, w)], ['C', ...g(b - w + k, w), ...g(b, k), ...g(b, 0)], ['C', ...g(b, -k), ...g(b - w + k, -w), ...g(b - w, -w)], ['L', ...g(a, -w)], ['Z']], s: '#000', w: 0.28, f: '#b4b6ba', o: 'znacky' }; }
+// Kapka s číslem souseda, špička ukazuje na hranu
+export const drop = (x, y, r, a) => { const A = 0.82, n = [], at = (t, q) => [x + q * (a[0] * Math.cos(t) - a[1] * Math.sin(t)), y + q * (a[1] * Math.cos(t) + a[0] * Math.sin(t))]; n.push(['M', ...at(0, r * 1.62)]); const N = 8, s = (2 * Math.PI - 2 * A) / N, h = 4 / 3 * Math.tan(s / 4); n.push(['L', ...at(A, r)]); for (let i = 0; i < N; i++) { const t0 = A + i * s, t1 = t0 + s, p = at(t0, r), q = at(t1, r), u = at(t0 + Math.PI / 2, r * h), v = at(t1 + Math.PI / 2, r * h); n.push(['C', p[0] + u[0] - x, p[1] + u[1] - y, q[0] - v[0] + x, q[1] - v[1] + y, ...q]); } n.push(['Z']); return { d: n, f: '#fff', s: '#000', w: 0.3, o: 'popisky' }; };
+export const arrow = (c, n, h, f, o) => { const t = [-n[1], n[0]], g = (a, b) => [c[0] + n[0] * a * h + t[0] * b * h, c[1] + n[1] * a * h + t[1] * b * h]; return line([g(1.15, 0), g(0.1, 1.05), g(0.1, 0.52), g(-0.95, 0.52), g(-0.95, -0.52), g(0.1, -0.52), g(0.1, -1.05)], null, 0, { close: true, f, o }); };
+
 // Úkos jedné strany ve stupních: kladný pod díl, záporný ven, 0 kolmo
 export function bevel(angle, mode, main) {
   const a = Math.abs(angle), s = Math.sign(angle);
@@ -32,7 +38,7 @@ export function drawPiece(flat, p, angle, o) {
   // 1) číslo dílu do nejširšího místa
   const X = loops[0].map((q) => q[0]), Y = loops[0].map((q) => q[1]), x0 = Math.min(...X), x1 = Math.max(...X), y0 = Math.min(...Y), y1 = Math.max(...Y), mid = [(x0 + x1) / 2, (y0 + y1) / 2]; let best = [mid[0], mid[1], -1], bs = -1;
   for (let st = Math.max(1.5, Math.hypot(x1 - x0, y1 - y0) / 45), x = x0; x <= x1; x += st) for (let y = y0; y <= y1; y += st) { const d = depth(x, y), q = Math.min(d, 16) - 0.02 * Math.hypot(x - mid[0], y - mid[1]); if (d > 0 && q > bs) { bs = q; best = [x, y, d]; } }
-  const br = Math.max(1.6, Math.min(5.2, best[2] * 0.5)), nm = o.name(p.id);
+  const br = Math.max(1.6, Math.min(5.8, best[2] * 0.5)), nm = o.name(p.id);
   // 2) strany dílu
   const groups = []; for (const L of p.loops) { let cut = L.findIndex((e, i) => { const q = L[(i + L.length - 1) % L.length], a = flat.where.get(e.k), b = flat.where.get(q.k); return (a && a[0]) !== (b && b[0]); }); if (cut < 0) cut = 0; let g = null; for (let i = 0; i < L.length; i++) { const e = L[(cut + i) % L.length], w = flat.where.get(e.k), c = w ? w[0] : null; if (!g || g.c !== c) { g = { c, loop: L, start: e.p }; groups.push(g); } } }
   const items = [];
@@ -43,22 +49,23 @@ export function drawPiece(flat, p, angle, o) {
       const at = (x) => { const q = along(pt, A, x), e = Math.min(2.5, A[A.length - 1] / 4), a = along(pt, A, Math.max(0, x - e)), b = along(pt, A, Math.min(A[A.length - 1], x + e)), l = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1; return { p: q, n: [dir * (b[1] - a[1]) / l, -dir * (b[0] - a[0]) / l] }; };
       const key = `${c.id}:${me}`; if (items.some((z) => z.key === key)) continue;
       // úkos po souvislých úsecích
-      const main = c.mid ? true : o.rank(p.id) < o.rank(other.piece) || (other.piece === p.id && !me), B = c.seg.map((z) => bevel(z.angle, o.bevel, main)), runs = []; B.forEach((b, i) => { const r = runs[runs.length - 1]; if (r && r.b === b) r.e = i; else runs.push({ b, s: i, e: i }); });
+      const main = c.mid ? true : o.name(p.id) === o.name(other.piece) ? (me ? c.rise < 0 : c.rise >= 0) : o.rank(p.id) < o.rank(other.piece), B = c.seg.map((z) => bevel(z.angle, o.bevel, main)), runs = []; B.forEach((b, i) => { const r = runs[runs.length - 1]; if (r && r.b === b) r.e = i; else runs.push({ b, s: i, e: i }); });
       for (const r of runs) if (r.b) {
-        const s0 = sd.mark[r.s], s1 = sd.mark[r.e + 1], len = s1 - s0, off = r.b > 0 ? Math.max(1.3, Math.min(6, o.foam * Math.tan(r.b * Math.PI / 180))) : 1.6, Q = [];
+        const s0 = sd.mark[r.s], s1 = sd.mark[r.e + 1], len = s1 - s0, off = 1.7, Q = [];
         for (let i = 0, n = Math.max(2, Math.ceil(len / 3)); i <= n; i++) { const q = at(s0 + len * i / n); let d = off; for (let k = 0; k < 4 && dist(q.p[0] + q.n[0] * d, q.p[1] + q.n[1] * d) < d * 0.8; k++) d *= 0.7; Q.push([q.p[0] + q.n[0] * d, q.p[1] + q.n[1] * d]); }
         out.push(line(Q, '#777', 0.25, { dash: r.b > 0 ? [2.6, 1.6] : [0.5, 1.2], o: 'ukos' }));
-        const n = Math.max(1, Math.round(len / 130)); for (let i = 0; i < n; i++) items.push({ key: key + 'u' + r.s + i, at, s: s0 + len * (i + 0.5) / n, span: len / n, r: 2.5, kind: 'bevel', b: r.b });
+        const n = Math.max(1, Math.round(len / 70)); for (let i = 0; i < n; i++) items.push({ key: key + 'u' + r.s + i, at, s: s0 + len * (i + 0.5) / n, span: len / n, r: 2.5, kind: 'bevel', b: r.b });
       }
       // lícovací značky
-      sd.mark.slice(1, -1).forEach((x) => { const q = at(x), l = Math.max(1.2, Math.min(5, depth(q.p[0] + q.n[0] * 2.5, q.p[1] + q.n[1] * 2.5) > 1 ? 5 : 2)); out.push(line([q.p, [q.p[0] + q.n[0] * l, q.p[1] + q.n[1] * l]], '#000', 0.9)); for (const d of [0.3, 0.8]) taken.push([q.p[0] + q.n[0] * l * d, q.p[1] + q.n[1] * l * d, 0.9]); });
+      sd.mark.slice(1, -1).forEach((x) => { const q = at(x), l = depth(q.p[0] + q.n[0] * 4, q.p[1] + q.n[1] * 4) > 1.5 ? 6 : depth(q.p[0] + q.n[0] * 2.5, q.p[1] + q.n[1] * 2.5) > 1 ? 4 : 2; out.push(bar(q, -0.9, l, l > 3 ? 0.95 : 0.6)); for (const d of [0.3, 0.8]) taken.push([q.p[0] + q.n[0] * l * d, q.p[1] + q.n[1] * l * d, 0.9]); });
       // rozdíly délek: píše se na delší hranu
       c.seg.forEach((z, i) => { const d = me ? z.diff : -z.diff; if (d >= 0.95) items.push({ key: key + 'd' + i, at, s: (sd.mark[i] + sd.mark[i + 1]) / 2, span: sd.mark[i + 1] - sd.mark[i], r: 3.5, kind: 'ease', t: '+' + Math.round(d) + ' mm' }); });
-      const len = A[A.length - 1], n = Math.max(1, Math.round(len / 220)); if (c.mid && len < 14) continue; for (let i = 0; i < n; i++) items.push({ key: i ? key + 'n' + i : key, at, s: len * (i + 0.5) / n, span: len / n, r: c.mid ? 4.4 : 3.1, kind: c.mid ? 'twin' : 'nb', t: c.mid ? 'zrcadlo' : o.name(other.piece) + (c.letter || '') });
+      const len = A[A.length - 1], n = Math.max(1, Math.round(len / 220)); if (c.mid && len < 14) continue; for (let i = 0; i < n; i++) items.push({ key: i ? key + 'n' + i : key, at, s: len * (i + 0.5) / n, span: len / n, r: c.mid ? 4.6 : 3.3, kind: c.mid ? 'twin' : 'nb', t: c.mid ? 'zrcadlo' : o.name(other.piece) + (c.letter || '') });
     }
   }
   if (best[2] > 0) taken.push([best[0], best[1], br]);
-  const tw = [best[0], best[1] + br + 2.2], twice = o.sym && [-12, -6, 0, 6, 12].every((d) => depth(tw[0] + d, tw[1]) > 2 && free(tw[0] + d, tw[1], 1)); if (twice) for (const d of [-11, -6.5, -2, 2, 6.5, 11]) taken.push([tw[0] + d, tw[1], 1.4]);
+  const cnt = o.count?.(p.id) || 1, tw = [best[0], best[1] + br + 2.4], twice = o.sym && [-12, -6, 0, 6, 12].every((d) => depth(tw[0] + d, tw[1]) > 2 && free(tw[0] + d, tw[1], 1)); if (twice) for (const d of [-11, -6.5, -2, 2, 6.5, 11]) taken.push([tw[0] + d, tw[1], 1.4]);
+  let many = null; if (cnt > 1 && !o.sym) { const T = `vyřízni ${cnt}×`; for (const z of [3.4, 2.8, 2.2]) { const h = textWidth(T, z) / 2 + 0.6; for (const [dx, dy] of [[0, br + z], [0, -br - z], [br + h + 0.8, 0], [-br - h - 0.8, 0]]) { const x = best[0] + dx, y = best[1] + dy; if ([-1, -0.5, 0, 0.5, 1].every((u) => depth(x + u * h, y) > z * 0.7 && free(x + u * h, y, z * 0.4))) { many = [x, y, z, h]; break; } } if (many) break; } many ||= [best[0], best[1] + br + 2.2, 2, textWidth(T, 2) / 2]; for (const u of [-1, -0.6, -0.2, 0.2, 0.6, 1]) taken.push([many[0] + u * many[3], many[1], many[2] * 0.55]); }
   // 3) popisky na volná místa, důležité první
   const put = (it) => {
     for (const k of it.kind === 'nb' || it.kind === 'twin' ? [1, 0.8, 0.62, 0.48] : [1, 0.8, 0.65]) for (const dp of [1.4, 3, 5, 8, 12]) for (const w of [0, 0.12, -0.12, 0.24, -0.24, 0.36, -0.36, 0.45, -0.45]) {
@@ -70,15 +77,15 @@ export function drawPiece(flat, p, angle, o) {
   for (const it of items) {
     let z = put(it); if (!z) { if (it.kind === 'ease' || it.kind === 'bevel') { lost++; continue; } const q = it.at(it.s), r = 1.3; z = [q.p[0] - q.n[0] * 2.4, q.p[1] - q.n[1] * 2.4, r, q, 0.42]; }
     const [x, y, r, q, k] = z; taken.push([x, y, r]);
-    if (it.kind === 'nb') { const ux = q.p[0] - x, uy = q.p[1] - y, l = Math.hypot(ux, uy) || 1, a = [ux / l, uy / l]; out.push({ d: [['M', x + a[0] * r * 1.45, y + a[1] * r * 1.45], ['L', x - a[1] * r * 0.72 + a[0] * r * 0.69, y + a[0] * r * 0.72 + a[1] * r * 0.69], ['L', x + a[1] * r * 0.72 + a[0] * r * 0.69, y - a[0] * r * 0.72 + a[1] * r * 0.69], ['Z']], f: '#000', o: 'popisky' }, circle(x, y, r, { f: '#fff', s: '#000', w: 0.25 }), text(it.t, x, y, (it.t.length > 3 ? 2.5 : 3) * k)); }
-    if (it.kind === 'twin') { const an = Math.atan2(q.n[0], -q.n[1]); out.push(text(it.t, x, y, 2.9 * k, { angle: Math.abs(an) > Math.PI / 2 ? an + Math.PI : an })); }
+    if (it.kind === 'nb') { const ux = q.p[0] - x, uy = q.p[1] - y, l = Math.hypot(ux, uy) || 1; out.push(drop(x, y, r, [ux / l, uy / l]), text(it.t, x, y, (it.t.length > 3 ? 2.5 : 3) * k)); }
+    if (it.kind === 'twin') { const an = Math.atan2(q.n[0], -q.n[1]), t = [-q.n[1], q.n[0]], c = [q.p[0] + q.n[0] * 3.4 * k, q.p[1] + q.n[1] * 3.4 * k], d = Math.hypot(x - c[0], y - c[1]); if (z.length === 5 && k > 0.45 && d > 3 * k) out.push(arrow([c[0] + t[0] * 0, c[1]], q.n.map((v) => -v), 1.9 * k, '#111', 'popisky')); out.push(text(it.t, x, y, 2.9 * k, { angle: Math.abs(an) > Math.PI / 2 ? an + Math.PI : an })); }
     if (it.kind === 'ease') out.push(text(it.t, x, y, 2.4 * k, { f: '#b3260f' }));
-    if (it.kind === 'bevel') { const s = it.b > 0 ? 1 : -1, n = [q.n[0] * s, q.n[1] * s], t = [-n[1], n[0]], h = 1.15 * k, c = [x - 0, y - 1.15 * k], g = (a, b) => [c[0] + n[0] * a * h + t[0] * b * h, c[1] + n[1] * a * h + t[1] * b * h]; out.push(line([g(1.2, 0), g(0, 1), g(0, 0.45), g(-1.1, 0.45), g(-1.1, -0.45), g(0, -0.45), g(0, -1)], null, 0, { close: true, f: '#777', o: 'ukos' }), text(Math.abs(it.b) + '°', x, y + 1.35 * k, 2 * k, { f: '#444', o: 'ukos' })); }
+    if (it.kind === 'bevel') { const s = it.b > 0 ? 1 : -1, exact = o.bevel !== '45'; out.push(arrow([x, exact ? y - 1.1 * k : y], [q.n[0] * s, q.n[1] * s], (exact ? 1.5 : 2.1) * k, '#b4b6ba', 'ukos')); if (exact) out.push(text(Math.abs(it.b) + '°', x, y + 1.6 * k, 2 * k, { f: '#444', o: 'ukos' })); }
   }
   // 4) klínky, kde se na rovné hraně střídají sousedé
   for (const g of groups) { const i = g.loop.findIndex((e) => e.p === g.start), n = g.loop.length, a = R(g.loop[(i + n - 2) % n].p), b = R(g.start), c = R(g.loop[(i + 2) % n].p), u = [b[0] - a[0], b[1] - a[1]], v = [c[0] - b[0], c[1] - b[1]], t = Math.abs(Math.atan2(u[0] * v[1] - u[1] * v[0], u[0] * v[0] + u[1] * v[1])); if (groups.length < 2 || t > 0.65) continue; const l = Math.hypot(c[0] - a[0], c[1] - a[1]) || 1, e = [(c[0] - a[0]) / l, (c[1] - a[1]) / l], m = [e[1], -e[0]], k = inside(b[0] + m[0], b[1] + m[1]) ? 1 : -1; out.push({ d: [['M', b[0] - e[0] * 0.8, b[1] - e[1] * 0.8], ['L', b[0] + e[0] * 0.8, b[1] + e[1] * 0.8], ['L', b[0] + k * m[0] * 4, b[1] + k * m[1] * 4], ['Z']], f: '#000', o: 'znacky' }); }
   out.push(circle(best[0], best[1], br, { f: '#111' }), text(nm, best[0], best[1], br * (nm.length > 2 ? 0.92 : 1.1), { f: '#fff' }));
-  if (twice) out.push(text('1× takhle, 1× zrcadlově', ...tw, 2));
+  if (twice) out.push(text(`${cnt}× takhle, ${cnt}× zrcadlově`, ...tw, 2)); if (many) out.push(text(`vyřízni ${cnt}×`, many[0], many[1], many[2], { f: '#1b69c9' }));
   const cut = { d: loops.flatMap((L) => L.map((q, i) => [i ? 'L' : 'M', q[0], q[1]]).concat([['Z']])), s: '#000', w: 0.4, o: 'rez' };
   const prims = [cut, ...out].map((q) => shift(q, -x0, -y0));
   return { prims, cut: prims[0], x0, y0, w: x1 - x0, h: y1 - y0, lost };

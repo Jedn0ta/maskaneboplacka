@@ -12,7 +12,7 @@ test('krychle: zjemnění zachová plochu a 12 ostrých hran dá 6 dílů', () =
   const p = M.pieces(m); assert.equal(p.info.length, 6); for (const q of p.info) { assert.ok(Math.abs(q.area - 3600) < 1e-3); assert.equal(q.chi, 1); assert.equal(q.nb.size, 4); for (const l of q.nb.values()) assert.ok(Math.abs(l - 60) < 1e-6); }
 });
 test('krychle: automatický návrh 6 dílů najde stěny', () => {
-  const m = proposeSeams(M.refine(box(), 4, null), 6, null), p = M.pieces(m); assert.equal(p.info.length, 6); for (const q of p.info) assert.ok(Math.abs(q.area - 3600) < 120, 'plocha ' + q.area); assert.equal(p.dangling.size, 0);
+  const m = proposeSeams(M.refine(box(), 14, null), 6), p = M.pieces(m); assert.equal(p.info.length, 6); for (const q of p.info) assert.ok(Math.abs(q.area - 3600) < 1, 'plocha ' + q.area); assert.equal(p.dangling.size, 0);
 });
 test('koule: řez rovinou, uzavřenost, díly', () => {
   let m = M.refine(sphere(), 5, proj(50)); assert.equal(M.pieces(m).info[0].chi, 2);

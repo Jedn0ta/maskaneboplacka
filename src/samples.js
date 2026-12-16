@@ -32,3 +32,29 @@ export function sampleBall(r = 75, n = 96) {
   const P = [], T = []; for (let j = 0; j <= n / 2; j++) for (let i = 0; i < n; i++) { const a = Math.PI * j / (n / 2), b = 2 * Math.PI * i / n; P.push(r * Math.sin(a) * Math.cos(b), r * Math.cos(a), -r * Math.sin(a) * Math.sin(b)); }
   for (let j = 0; j < n / 2; j++) for (let i = 0; i < n; i++) { const a = j * n + i, b = j * n + (i + 1) % n; T.push(a, a + n, b, b, a + n, b + n); } return { P, T };
 }
+// Démon: vlastní stylizovaný tvar s výraznými hranami (obočí, líce, čelist), na něm je dobře vidět dělení po hranách
+export function sampleDemon() {
+  const U = 170, V = 210, P = [], T = [], mix = (a, b, k) => { const h = Math.max(0, Math.min(1, 0.5 + 0.5 * (a - b) / k)); return b + (a - b) * h + k * h * (1 - h); }, line = (x, K) => { let i = 0; while (i < K.length - 2 && x > K[i + 1][0]) i++; const t = Math.max(0, Math.min(1, (x - K[i][0]) / (K[i + 1][0] - K[i][0]))); return K[i][1] + t * (K[i + 1][1] - K[i][1]); };
+  for (let j = 0; j <= V; j++) for (let i = 0; i <= U; i++) {
+    const a = (i / U * 2 - 1) * 1.4, y = (j / V * 2 - 1) * 116, k = Math.abs(a), x = k * 78;
+    const base = 80 * Math.sqrt(Math.max(0.06, 1 - (y / 136) ** 2 * (y < 0 ? 0.95 : 0.75)));
+    const brow = line(x, [[0, 20], [16, 24], [50, 46], [78, 50], [110, 46]]), over = line(x, [[0, 8], [16, 15], [46, 13], [72, 4], [110, 0]]);
+    const up = y - brow; let r = base + (up >= 0 ? over * Math.max(0, 1 - up / 46) : over * Math.max(-0.75, 1 + up / 9)); // obočí: nahoře rovná plocha, dole ostrý zlom
+    const chk = line(x, [[0, -22], [26, -24], [52, -6], [80, 12], [110, 20]]), hi = line(x, [[0, 0], [20, 5], [44, 17], [64, 12], [96, 0]]), c = y - chk; if (y < brow) r = mix(r, base + (c >= 0 ? hi * (1 - c / 24) : hi * (1 + c / 42)), 1.2); // líc
+    const w = line(y, [[-28, 23], [-18, 20], [18, 8], [34, 6]]), h = line(y, [[-34, 0], [-26, 24], [-14, 34], [20, 13], [40, 2]]); if (y > -34 && y < 44) r = mix(r, base + h * (1 - 0.25 * Math.min(1, x / w)) - Math.max(0, x - w * 0.45) * 2.1, 1.2); // nos
+    const jaw = line(x, [[0, -84], [24, -82], [56, -62], [90, -30], [110, -20]]), jut = line(x, [[0, 20], [22, 17], [52, 8], [86, 4], [110, 0]]), q = y - jaw; r = mix(r, base + (q >= 0 ? jut * (1 - q / 22) : jut * (1 + q / 60)), 1.2); // čelist
+    P.push(r * Math.sin(a) * 0.97, y, r * Math.cos(a) * 0.95);
+  }
+  for (let j = 0; j < V; j++) for (let i = 0; i < U; i++) { const a = j * (U + 1) + i; T.push(a, a + 1, a + U + 1, a + 1, a + U + 2, a + U + 1); }
+  return { P, T };
+}
+export const demonCuts = [
+  (x, y) => { const u = (Math.abs(x) - 35) / 18, w = (y - 13 - 0.32 * (Math.abs(x) - 35)) / (u < 0 ? 8 + 4 * u : 8 - 5 * u); return u * u + w * w - 1; }, // oči
+  (x, y) => { const u = Math.abs(x) / 36, w = (y + 55 - 0.16 * Math.abs(x)) / (9 - 4 * u); return u * u + w * w - 1; }, // ústa
+  (x, y) => 1 - (Math.abs(x) / 80) ** 3 - (Math.abs(y) / 113) ** 3.4,
+];
+// Dýně s žebry: spoje vedou žlábky a hřbety, nahoře a dole je kolečko
+export function samplePumpkin(r = 85, n = 192, ribs = 8) {
+  const P = [], T = [], M = 72; for (let j = 0; j <= M; j++) for (let i = 0; i < n; i++) { const a = Math.PI * j / M, b = 2 * Math.PI * i / n, q = r * (1 - 0.25 * Math.sin(a) ** 0.7 * (1 - Math.abs(Math.sin(ribs * b / 2)) ** 0.8)), c = Math.cos(a), d = 0.08 * r * Math.exp(-((a / 0.5) ** 2)); P.push(q * Math.sin(a) * Math.cos(b), (c > 0 ? 0.88 : 0.62) * r * c - d, -q * Math.sin(a) * Math.sin(b)); }
+  for (let j = 0; j < M; j++) for (let i = 0; i < n; i++) { const a = j * n + i, b = j * n + (i + 1) % n; T.push(a, a + n, b, b, a + n, b + n); } return { P, T };
+}

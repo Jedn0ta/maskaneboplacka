@@ -35,6 +35,18 @@ export function overlap(P, Q) {
   for (let i = 0; i < P.length; i += 2) { const j = (i + 2) % P.length, ax = P[i], ay = P[i + 1], bx = P[j], by = P[j + 1]; if (Math.max(ax, bx) < B[0] || Math.min(ax, bx) > B[2] || Math.max(ay, by) < B[1] || Math.min(ay, by) > B[3]) continue; for (let k = 0; k < Q.length; k += 2) { const m = (k + 2) % Q.length, cx = Q[k], cy = Q[k + 1], dx = Q[m], dy = Q[m + 1]; if (cr(ax, ay, bx, by, cx, cy) * cr(ax, ay, bx, by, dx, dy) < 0 && cr(cx, cy, dx, dy, ax, ay) * cr(cx, cy, dx, dy, bx, by) < 0) return true; } } return false;
 }
 
+// Stejné díly (žebra dýně, pruhy koule): vrátí pro každý číslo prvního z nich.
+// Stejný tvar nestačí, na stejných místech musí mít i stejné sousedy (nb: číslo souseda u každého bodu obrysu).
+export function twins(pieces, tol = 0.7) {
+  const L = [...pieces].sort((a, b) => a.n - b.n), memo = new Map(), fit = (q, p) => { const k = q.n + '|' + p.n; if (!memo.has(k)) memo.set(k, q.loops.length === p.loops.length ? match(q.loops, p.loops, tol) : null); return memo.get(k); };
+  let rep = new Map(); { const first = []; for (const p of L) { const h = first.find((q) => fit(q, p)); rep.set(p.n, h ? h.n : p.n); if (!h) first.push(p); } }
+  if (L.some((p) => p.nb)) for (let it = 0; it < 6; it++) {
+    const cls = (x) => (x < 0 ? x : rep.get(x)), like = (q, p) => { const m = fit(q, p); if (!m) return false; let bad = 0, all = 0; m.M.forEach((M, l) => M.forEach(([i, t], a) => { const k = q.nb[l].length; all++; if (cls(p.nb[l][a]) !== cls(q.nb[l][(i + (t > 0.5 ? 1 : 0)) % k]) && cls(p.nb[l][a]) !== cls(q.nb[l][i])) bad++; })); return bad < 0.07 * all; };
+    const next = new Map(), first = []; for (const p of L) { const h = first.find((q) => rep.get(q.n) === rep.get(p.n) && like(q, p)); next.set(p.n, h ? h.n : p.n); if (!h) first.push(p); } const same = L.every((p) => next.get(p.n) === rep.get(p.n)); rep = next; if (same) break;
+  }
+  return rep;
+}
+
 // Přiřadí uložené položky dílům a spočítá jejich posuny bodů a polohy.
 // Stejná čísla vrcholů v (posunutý, ale jinak nezměněný model) znamenají tentýž díl, i když se tvar o něco změnil.
 // pieces: [{ id, n, loops, v }], mat: { paper, groups, items: [{ n, v, ref, g, ox, oy, a, D, ctl }] }

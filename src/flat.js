@@ -25,7 +25,7 @@ class Sky {
 }
 
 // X: body 3D (3n), T: trojúhelníky. Vrací { U: 2n, s: hlavní protažení na plošku, flips }
-export function unfold(X, T) {
+export function unfold(X, T, max = 400) {
   const n = X.length / 3, m = T.length / 3, L = [];
   // tvar každé plošky v její rovině
   const R = new Float64Array(6 * m), cot = new Float64Array(3 * m), area = new Float64Array(m);
@@ -56,7 +56,7 @@ export function unfold(X, T) {
   for (let t = 0; t < m; t++) for (let i = 0; i < 3; i++) { const a = p[T[3 * t + (i + 1) % 3]], b = p[T[3 * t + (i + 2) % 3]], w = W[3 * t + i]; G.add(a, a, w); G.add(b, b, w); G.add(a, b, -w); }
   G.add(0, 0, 1e-6 * G.a[0] + 1e-9); G.factor();
   let last = Infinity, prev = null, mom = 0;
-  for (let it = 0; it < 400; it++) {
+  for (let it = 0; it < max; it++) {
     const bx = new Float64Array(n), by = new Float64Array(n); let e = 0;
     for (let t = 0; t < m; t++) {
       let c = 0, s = 0; const v = [T[3 * t], T[3 * t + 1], T[3 * t + 2]];
@@ -165,7 +165,7 @@ export function layFlat(m, o) {
   // značky, délky a úhly
   for (const c of chains) {
     if (c.mid) { const i = c.side[0] ? 0 : 1, q = c.side[i], fl = (x, d) => (d === o.sym.axis ? -x : x); if (q) c.side[1 - i] = { piece: q.piece, twin: true, pt: q.pt, n: q.n.map((x) => x.map(fl)), mid: q.mid.map((x) => x.map((y, d) => (d === o.sym.axis ? 2 * o.sym.at - y : y))) }; }
-    const [a, b] = c.side; if (!a || !b) continue; c.ok = true;
+    const [a, b] = c.side; if (!a || !b) continue; c.ok = true; c.rise = P[3 * c.v[c.v.length - 1] + 1] - P[3 * c.v[0] + 1];
     const n = c.len < 30 ? 0 : Math.max(1, Math.round(c.len / step) - 1), cut = [0, ...Array.from({ length: n }, (_, i) => c.len * (i + 1) / (n + 1)), c.len];
     c.marks = cut; sides(c);
     const ang = c.v.map((v, i) => { const d = acos(a.n[i][0] * b.n[i][0] + a.n[i][1] * b.n[i][1] + a.n[i][2] * b.n[i][2]) * 180 / Math.PI, j = Math.min(i, a.mid.length - 1), q = a.mid[j], w = c.v[j]; return (b.n[i][0] * (q[0] - P[3 * w]) + b.n[i][1] * (q[1] - P[3 * w + 1]) + b.n[i][2] * (q[2] - P[3 * w + 2]) < 0 ? 1 : -1) * d; });
@@ -175,5 +175,5 @@ export function layFlat(m, o) {
   for (const c of chains) if (c.ok) for (let i = 0; i < c.seg.length;) { let j = i, lo = c.seg[i].angle, hi = lo; while (j + 1 < c.seg.length) { const a = c.seg[j + 1].angle; if (Math.max(hi, a) - Math.min(lo, a) > 14) break; hi = Math.max(hi, a); lo = Math.min(lo, a); j++; } const L = c.seg.slice(i, j + 1), m2 = L.reduce((s2, z) => s2 + z.angle * (z.b - z.a), 0) / L.reduce((s2, z) => s2 + z.b - z.a, 0); for (const z of L) z.angle = m2; i = j + 1; }
   // dva díly se můžou potkat na víc místech: pak se hrany rozliší písmenem
   const pair = new Map(); for (const c of chains) if (c.ok && !c.mid) { const k = [c.side[0].piece, c.side[1].piece].sort((x, y) => x - y).join(); (pair.get(k) || pair.set(k, []).get(k)).push(c); } for (const L of pair.values()) if (L.length > 1) L.forEach((c, i) => { c.letter = String.fromCharCode(97 + i % 26); });
-  const res = { pieces: out, chains, where, cv, U }; compare(res); return res;
+  const res = { pieces: out, chains, where, cv, U, pid: info.id }; compare(res); return res;
 }
