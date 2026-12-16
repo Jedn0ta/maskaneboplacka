@@ -135,15 +135,16 @@ export const MASKS = {
 
 // Nosní dírky: do spodku lidského nosu, do čenichu, u ptáků ze strany zobáku. Když je nos moc malý, otvor se vynechá.
 export function nares(h) {
-  const has = new Set(h.f.map((f) => f.join(' '))), p = h.p; if (has.has('w2 n3 x3 x2')) return h.hole('w2 n3 x3 x2', 0.5); if (has.has('n2 w1 w2 n3')) return h.hole('n2 w1 w2 n3', 0.52);
+  const has = new Set(h.f.map((f) => f.join(' '))), p = h.p; if (has.has('w2 n3 x3 x2') && !has.has('x0 x1 x2 x3')) return h.hole('w2 n3 x3 x2', 0.5); if (has.has('x0 x1 x2 x3') && has.has('w2 n3 x3 x2')) return h.hole('x0 x1 x2 x3', 0.4, [0, 0.1]); if (has.has('n2 w1 w2 n3')) return h.hole('n2 w1 w2 n3', 0.52);
   if (!p.r0 || !has.has('n0 n1 n3 n2')) return h; const beak = p.n2[2] > 150 && p.n1[0] < 12 && p.n0[1] - p.n2[1] > 25; return beak ? h.hole('a1 v1 v2 n1', 0.3, [0.1, -0.2]) : h.hole('n0 n1 n3 n2', 0.5, [0, 0.12]);
 }
 for (const k in MASKS) { const m = MASKS[k]; m.raw = m.make; if (!['shark', 'elephant', 'pig', 'skull', 'jelenlebka', 'vranilebka'].includes(k)) m.make = () => { const L = m.raw(); if (L[0].half) L[0] = nares(L[0].half).mesh(!m.half); return L; }; }
 
 // Hotový tvar s oblými plochami a ostrými spoji: { P, T } hustý povrch, cage kostra se spoji
 // k: klíč masky, nebo rovnou seznam kusů ze skládačky
-export function maskMesh(k, level = 0) {
-  const L = (Array.isArray(k) ? k : MASKS[k].make()).map((m) => smoothed(m, { deg: MASKS[k]?.c || 50, level })), D = joined(L), cage = { P: [], T: [], S: [], H: [] }; for (const { cage: c } of L) { const o = cage.P.length / 3; for (const x of c.P) cage.P.push(x); for (const v of c.T) cage.T.push(v + o); for (const q of ['S', 'H']) for (const [a, b] of c[q]) cage[q].push([a + o, b + o]); } return { P: D.P, T: D.T, cage };
+// deg: od jakého úhlu je hrana ostrá i bez spoje
+export function maskMesh(k, level = 0, deg = MASKS[k]?.c || 50) {
+  const L = (Array.isArray(k) ? k : MASKS[k].make()).map((m) => smoothed(m, { deg, level })), D = joined(L), cage = { P: [], T: [], S: [], H: [] }; for (const { cage: c } of L) { const o = cage.P.length / 3; for (const x of c.P) cage.P.push(x); for (const v of c.T) cage.T.push(v + o); for (const q of ['S', 'H']) for (const [a, b] of c[q]) cage[q].push([a + o, b + o]); } return { P: D.P, T: D.T, cage };
 }
 
 // Kostra hotové masky připravená pro aplikaci: kusy usazené na sebe, jen pravá půlka

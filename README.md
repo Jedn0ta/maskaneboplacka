@@ -4,7 +4,7 @@ Dříve Maska nebo placka.
 
 Webová aplikace, která z 3D modelu připraví střih z EVA pěny: maska, helma, zbroj, zbraň, cokoli. Žádný typ se nevybírá, střih se navrhne podle tvaru. Celá je v jednom souboru `dist/index.html`, stačí ho nahrát na web. Model se zpracuje v prohlížeči a nikam se neposílá.
 
-## Co umí (verze 0.10.0)
+## Co umí (verze 0.11.0)
 
 Studio má dvě pracovní plochy a přepíná se mezi nimi nahoře. **Model** je tvar v prostoru, **Podložka** nese hotové díly střihu. Jdou zobrazit i vedle sebe, nástroje pak patří té ploše, na kterou se kliklo naposled.
 
@@ -12,8 +12,10 @@ Studio má dvě pracovní plochy a přepíná se mezi nimi nahoře. **Model** je
 
 - **Jakýkoli model:** rohy, koule a žebrovaná tělesa se poznají samy a dostanou pravidelné pruhy, ostatní se dělí podle hran a ohybů. Počet dílů se volí podle tvaru, nebo posuvníkem. Díl, který by se musel hodně natahovat, se ještě rozpůlí. Odstraní se vnitřní stěna modelů na 3D tisk i kusy, které zvenku není vidět.
 - **Model z více kusů:** každý kus má své písmeno (A, B, C). Menší se uřízne přesně na povrchu většího a na střihu je vyšrafované místo, kam se lepí.
-- **Hotové masky:** 73 předloh (klasické, zvířata, příšery, přilby a technika), každá ve třech složitostech. Spoje jsou vedené ručně: dlouhé pruhy od temene k čenichu, obočí a oči zvlášť, přilby z pruhů odpředu dozadu. Dají se dál upravovat jako každý jiný model.
+- **Hotové masky:** 73 předloh (klasické, zvířata, příšery, přilby a technika), každá ve čtyřech složitostech. Spoje jsou vedené ručně: dlouhé pruhy od temene k čenichu, obočí a oči zvlášť, přilby z pruhů odpředu dozadu. Dají se dál upravovat jako každý jiný model.
 - **Skládačka masky:** hlava, obočí, oči, nos, tváře, ústa, brada (nebo čenich) z různých předloh, posuvníky, uši, rohy, zuby a ozdoby, náhodná maska. Části sdílejí jednu síť, takže sousední díly na sebe vždycky navazují. Doplňky se usadí na povrch. Do skládačky jde otevřít i většina hotových masek.
+- **Zakrytí hlavy:** maska může končit u čela, sahat až na temeno, nebo být na celou hlavu. Navazuje na okraj jakéhokoli obličeje a čelo zvířat se zvedne, aby se hlava vešla.
+- **Vzory střihu:** stejný tvar rozdělený pokaždé jinak: po tvaru, pásy, lamely, žebra, plošky. Každý vzor má čtyři stupně podle počtu dílů. Posunuté body při přepnutí zůstanou.
 - **Kontrola ohybu a pohled Po slepení:** z plochých dílů a úhlů řezu se spočítá klidový tvar pružné pěny dané tloušťky (na gumě, nenahřáté). Výsledek se porovná s modelem a díly, které tvar neudrží, se označí.
 - **Prázdný projekt:** studio bez modelu, vloží se základní tvar (obličej, zvíře, plát, kvádr, válec, koule, roh) a upravuje se po bodech
 - **Kostra:** nahraný OBJ, STL nebo GLB se převede na síť o stovkách trojúhelníků. Oblost mezi body se nastavuje posuvníkem.
@@ -86,6 +88,6 @@ npm run build
 | `src/advice.js` | rady a návod |
 | `src/panels.js`, `icons.js` | panely a ikony |
 | `src/app.js`, `index.html`, `style.css` | ovládání a vzhled |
-| `test/` | zkoušky výpočtů, všech hotových masek ve třech složitostech a skládačky |
+| `test/` | zkoušky výpočtů, všech hotových masek, zakrytí hlavy, vzorů střihu a skládačky |
 
 Použité knihovny: three.js, three-mesh-bvh, meshoptimizer (MIT), písma Figtree a Sora (SIL Open Font License).

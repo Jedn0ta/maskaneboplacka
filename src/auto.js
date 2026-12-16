@@ -40,7 +40,7 @@ export function regular(m, dbg = null) {
 // Nejmenší počet pruhů, při kterém se pěna nemusí natahovat
 export function strips(r, want = 0, level = 0) {
   const caps = !!r.ax.round, make = (n, x = 0) => hornCage(r.ax, { strips: n, turn: r.turn, rings: r.rings, caps, cross: x }); if (r.ribs) return make(2 * r.ribs); if (want) return make(Math.max(3, Math.min(24, want - (caps ? 2 : 0))));
-  let best = null; const step = caps ? [6, 8, 10, 12] : [4, 5, 6, 8], out = (n) => (level ? make(Math.max(3, Math.min(24, level < 0 ? n - (n > 5 ? 2 : 1) : Math.round(n * 1.6)))) : null); for (const n of step) { const c = make(n), q = layFlat(derive(c, 0.5).mesh, { scale: 1, foam: 0, bend: false }), s = Math.max(...q.pieces.map((p) => (p.cross || p.problem ? 9 : 0) + (p.stretch || 0))); if (!best || s < best.s - 0.004) best = { s, c, n }; if (s < 0.06) break; } return out(best.n) || best.c;
+  let best = null; const step = caps ? [6, 8, 10, 12] : [4, 5, 6, 8], out = (n) => (level ? make(Math.max(3, Math.min(24, level < 0 ? n - (n > 5 ? 2 : 1) : Math.round(n * (level > 1 ? 2.4 : 1.6))))) : null); for (const n of step) { const c = make(n), q = layFlat(derive(c, 0.5).mesh, { scale: 1, foam: 0, bend: false }), s = Math.max(...q.pieces.map((p) => (p.cross || p.problem ? 9 : 0) + (p.stretch || 0))); if (!best || s < best.s - 0.004) best = { s, c, n }; if (s < 0.06) break; } return out(best.n) || best.c;
 }
 
 // Rozbor modelu se pamatuje, posuvníky pak reagují hned
@@ -64,21 +64,24 @@ export function tidy(m, S, frac = 0.006) {
 }
 
 // Zkouška nanečisto: díl, který by se musel hodně natahovat nebo by se přeložil přes sebe, se ještě rozpůlí
-function ease(c, S, skip, lim = 0.085) {
+function ease(c, S, skip, lim = 0.085, sym = null, force = []) {
   for (let it = 0; it < 3; it++) {
-    const m = { ...c, S }, { id, info } = pieces(m), tot = sum(info.map((p) => p.area)), d = derive(m, m.sharp ? 0.72 : 0.5, 4500), r = layFlat(d.mesh, { scale: 1, foam: 0, bend: false }), bad = new Set(); for (const p of r.pieces) { if (p.f0 === undefined) continue; const q = id[d.par[p.f0]]; if (!skip(d.par[p.f0]) && info[q].area > 0.008 * tot && (p.cross || p.problem || p.stretch > lim)) bad.add(q); }
-    if (!bad.size) break; let more = false; for (const q of bad) { const g = keepFaces({ ...c, S: new Set() }, (f) => id[f] === q), back = []; if (g.T.length < 12) continue; g.map.forEach((x, v) => { if (x >= 0) back[x] = v; }); for (const k of splitPieces(g, 2)) { const [x, y] = unkey(k); S.add(key(back[x], back[y])); more = true; } } if (!more) break;
+    const m = { ...c, S }, { id, info } = pieces(m), tot = sum(info.map((p) => p.area)), d = derive(m, m.sharp ? 0.72 : 0.5, 4500), r = layFlat(d.mesh, { scale: 1, foam: 0, bend: false, sym }), bad = new Set(); for (const p of r.pieces) { if (p.f0 === undefined) continue; const q = id[d.par[p.f0]]; if (!skip(d.par[p.f0]) && info[q].area > 0.008 * tot && (p.cross || p.problem || p.stretch > lim)) bad.add(q); }
+    if (!it) for (const f of force) bad.add(id[f]); if (!bad.size) break; let more = false; for (const q of bad) { const g = keepFaces({ ...c, S: new Set() }, (f) => id[f] === q), back = []; if (g.T.length < 12) continue; g.map.forEach((x, v) => { if (x >= 0) back[x] = v; }); for (const k of splitPieces(g, 2)) { const [x, y] = unkey(k); S.add(key(back[x], back[y])); more = true; } } if (!more) break;
   } return S;
 }
 
+// Hotová maska: díl, který by lezl sám přes sebe, se ještě rozpůlí. faces: po jedné plošce z dílů, o kterých se to už ví
+export const mend = (c, sym, faces) => ease(c, new Set(c.S), () => false, 0.2, sym, faces);
+
 // Spoje pro celou kostru. Pravidelné kusy si nechají své pruhy, dokud se jejich síť nezměnila.
-// level: -1 jednoduše, 0 podle tvaru, 1 podrobně; n: přesný počet dílů, má přednost
+// level: -1 jednoduše, 0 podle tvaru, 1 podrobně, 2 nejvíc dílů; n: přesný počet dílů, má přednost
 export function propose(c, n, reg = [], level = 0) {
   const E = edgeMap(c), { id, count } = components(c, E), { A } = faceData(c), a = new Float64Array(count), S = new Set(), range = Array.from({ length: count }, () => [Infinity, -1]); id.forEach((q, f) => { a[q] += A[f]; });
   for (let i = 0; i < c.T.length; i++) { const q = range[id[(i / 3) | 0]]; q[0] = Math.min(q[0], c.T[i]); q[1] = Math.max(q[1], c.T[i]); }
   const own = range.map(([x, y]) => reg.find((r) => x >= r.v0 && y < r.v1 && r.S.every(([p, q]) => E.has(key(p, q))))), free = []; own.forEach((r, i) => { if (r) for (const [p, q] of r.S) S.add(key(p, q)); else free.push(i); });
   const left = n ? n - (pieces({ ...c, S }).info.length - free.length) : 0, all = sum(free.map((i) => a[i])) || 1;
-  const big = Math.max(...a), whole = sum(a), trim = tidy; for (const i of free) { const m = keepFaces({ ...c, S: new Set() }, (f) => id[f] === i), back = []; m.map.forEach((x, v) => { if (x >= 0) back[x] = v; }); const o = { ref: Math.sqrt(big), most: Math.min(40, Math.max(2, Math.round(a[i] / whole / 0.012))) }; let K = splitPieces(m, n ? Math.max(1, Math.round(left * a[i] / all)) : 0, o); if (!n && level) { const k = pieces({ ...m, S: K }).info.length, w = level < 0 ? Math.max(1, Math.round(k * 0.55)) : Math.round(k * 1.7 + 0.5); if (w !== k) K = splitPieces(m, w, o); } for (const k of trim(m, K)) { const [x, y] = unkey(k); S.add(key(back[x], back[y])); } }
+  const big = Math.max(...a), whole = sum(a), trim = tidy; for (const i of free) { const m = keepFaces({ ...c, S: new Set() }, (f) => id[f] === i), back = []; m.map.forEach((x, v) => { if (x >= 0) back[x] = v; }); const o = { ref: Math.sqrt(big), most: Math.min(level > 1 ? 70 : 40, Math.max(2, Math.round(a[i] / whole / (level > 1 ? 0.007 : 0.012)))) }; let K = splitPieces(m, n ? Math.max(1, Math.round(left * a[i] / all)) : 0, o); if (!n && level) { const k = pieces({ ...m, S: K }).info.length, w = level < 0 ? Math.max(1, Math.round(k * 0.55)) : Math.round(k * (level > 1 ? 2.8 : 1.7) + 0.5); if (w !== k) K = splitPieces(m, w, o); } for (const k of trim(m, K)) { const [x, y] = unkey(k); S.add(key(back[x], back[y])); } }
   if (free.length) { const set = new Set(free); return tidy({ ...c, S: new Set() }, ease(c, S, (f) => !set.has(id[f]), n || level < 0 ? 0.2 : level > 0 ? 0.06 : 0.085), 0.0025); }
   return S;
 }

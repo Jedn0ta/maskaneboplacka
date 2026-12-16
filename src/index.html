@@ -52,8 +52,10 @@
     <section class="win" data-win="dily" data-ic="list" data-title="Díly"><div class="wb plist"><div id="pinfo"></div><ol id="plist"></ol></div></section>
     <section class="win" data-win="vlast" data-ic="props" data-title="Vlastnosti"><div class="wb" id="props"></div></section>
     <section class="win" data-win="svy" data-ic="seam" data-title="Rozdělení na díly"><div class="wb">
-      <p class="lab">Složitost střihu</p><div class="seg full" id="level"><button data-v="-1">Jednoduchá</button><button data-v="0">Střední</button><button data-v="1">Podrobná</button></div>
-      <label class="sl">Počet dílů <output id="countOut"></output><input type="range" id="count" min="2" max="40" value="12"></label>
+      <p class="lab">Kolik dílů</p><div class="seg full" id="level"><button data-v="-1">Málo</button><button data-v="0">Středně</button><button data-v="1">Hodně</button><button data-v="2">Nejvíc</button></div>
+      <div id="wear" hidden><p class="lab">Vzor střihu</p><div class="seg full" id="style"></div><p class="lab">Maska zakryje</p><div class="seg full" id="cover"><button data-v="0">Obličej</button><button data-v="1">I temeno</button><button data-v="2">Celou hlavu</button></div><p class="note" id="covernote">Zadní středový spoj nelep, dej na něj suchý zip. Jinak se do masky hlava neprotáhne.</p></div>
+      <p class="note" id="nowear">Jiné vzory střihu a zakrytí hlavy umí masky ze skládačky a většina hotových masek.</p>
+      <label class="sl">Přesný počet dílů <output id="countOut"></output><input type="range" id="count" min="2" max="40" value="12"></label>
       <label class="chk"><input type="checkbox" id="straight" checked> Srovnat body podél spojů</label>
       <button class="b2 w" data-act="propose">Navrhnout střih znovu</button>
       <label class="sl">Hladkost spojů <output id="fairOut"></output><input type="range" id="fair" min="0" max="100" value="70"></label>
@@ -107,7 +109,7 @@
   <p class="wnote">Všechno se počítá v prohlížeči, soubory se nikam neposílají.</p>
 </div>
 <div class="wmain">
-  <div class="galh" id="bases"><h3>Hotové masky</h3><div class="seg" id="pickl" role="group" aria-label="Složitost střihu"><button data-v="-1">Jednoduchá</button><button data-v="0">Střední</button><button data-v="1">Podrobná</button></div></div>
+  <div class="galh" id="bases"><h3>Hotové masky</h3><div class="seg" id="pickl" role="group" aria-label="Kolik dílů"><button data-v="-1">Málo</button><button data-v="0">Středně</button><button data-v="1">Hodně</button><button data-v="2">Nejvíc dílů</button></div></div>
   <div class="chips" id="pickg"></div>
   <div class="tiles gal" id="gal"></div>
 </div></dialog>
