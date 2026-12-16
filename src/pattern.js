@@ -64,6 +64,8 @@ export function drawPiece(flat, p, angle, o) {
     }
   }
   if (best[2] > 0) taken.push([best[0], best[1], br]);
+  // místo, kam se lepí jiný kus modelu
+  for (const z of o.seats?.(p.id) || []) { const pre = z.hatch.map((q) => line(q.map(R), '#aeb4bd', 0.25, { o: 'popisky' })); out.unshift(...pre); for (const e of z.edge) out.push(line(e.map(R), '#555', 0.35, { o: 'popisky' })); const c = R(z.c), big = z.a > 250, s = big ? 5 : 3.2; let q = null; for (const [dx, dy] of [[0, 0], [0, 9], [0, -9], [12, 0], [-12, 0], [0, 17], [0, -17]]) { const x = c[0] + dx, y = c[1] + dy; if (depth(x, y) > s * 0.7 && free(x, y, s * 0.8)) { q = [x, y]; break; } } q ||= c; taken.push([...q, s]); out.push(circle(q[0], q[1], s * 0.92, { f: '#fff', s: '#555', w: 0.35 }), text(z.t, q[0], q[1], s)); }
   const cnt = o.count?.(p.id) || 1, tw = [best[0], best[1] + br + 2.4], twice = o.sym && [-12, -6, 0, 6, 12].every((d) => depth(tw[0] + d, tw[1]) > 2 && free(tw[0] + d, tw[1], 1)); if (twice) for (const d of [-11, -6.5, -2, 2, 6.5, 11]) taken.push([tw[0] + d, tw[1], 1.4]);
   let many = null; if (cnt > 1 && !o.sym) { const T = `vyřízni ${cnt}×`; for (const z of [3.4, 2.8, 2.2]) { const h = textWidth(T, z) / 2 + 0.6; for (const [dx, dy] of [[0, br + z], [0, -br - z], [br + h + 0.8, 0], [-br - h - 0.8, 0]]) { const x = best[0] + dx, y = best[1] + dy; if ([-1, -0.5, 0, 0.5, 1].every((u) => depth(x + u * h, y) > z * 0.7 && free(x + u * h, y, z * 0.4))) { many = [x, y, z, h]; break; } } if (many) break; } many ||= [best[0], best[1] + br + 2.2, 2, textWidth(T, 2) / 2]; for (const u of [-1, -0.6, -0.2, 0.2, 0.6, 1]) taken.push([many[0] + u * many[3], many[1], many[2] * 0.55]); }
   // 3) popisky na volná místa, důležité první

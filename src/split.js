@@ -5,10 +5,12 @@ import { unfold } from './flat.js';
 
 const FOLD = 30, STRAIN = 0.02, TIP = 42, NARROW = 0.06; // ostrý výběžek ve stupních, úzké místo jako podíl velikosti
 
+// Počet dílů 0 znamená přirozený počet: slučuje se, dokud to střihu pomáhá.
+const ENOUGH = -0.06, LITTLE = 0.6;
 // m: kostra, count: kolik dílů; vrací množinu hran (S). H: ostré hrany označené ručně
-export function splitPieces(m, count, { keep = null, ...w } = {}) {
+export function splitPieces(m, count, { keep = null, ref = 0, most = 40, ...w } = {}) {
   const o = { tip: 0.28, big: 0.02, round: 0.6, thin: 0.7, ...w };
-  const { P, T } = m, n = T.length / 3, E = edgeMap(m), { N, A } = faceData(m), tot = A.reduce((s, x) => s + x, 0), size = Math.sqrt(tot), mean = tot / count;
+  const { P, T } = m, n = T.length / 3, E = edgeMap(m), { N, A } = faceData(m), tot = A.reduce((s, x) => s + x, 0), size = Math.sqrt(tot), mean = tot / (count || 12);
   const nb = Array.from({ length: n }, () => []), fold = new Map();
   for (const [k, L] of E) { if (L.length !== 2) continue; const [a, b] = unkey(k), [f, g] = L, l = dist(P, a, b), t = Math.acos(Math.max(-1, Math.min(1, N[3 * f] * N[3 * g] + N[3 * f + 1] * N[3 * g + 1] + N[3 * f + 2] * N[3 * g + 2]))) * 180 / Math.PI; const w = l * (m.H?.has(k) || keep?.has(k) ? -6 : Math.max(-1.6, 1 - (t / FOLD) ** 2)); fold.set(k, w); nb[f].push([g, w, k]); nb[g].push([f, w, k]); }
   const ang = new Float64Array(3 * n); for (let f = 0; f < n; f++) for (let j = 0; j < 3; j++) { const [v, a, b] = [j, (j + 1) % 3, (j + 2) % 3].map((q) => 3 * T[3 * f + q]), u = [0, 1, 2].map((d) => P[a + d] - P[v + d]), w = [0, 1, 2].map((d) => P[b + d] - P[v + d]); ang[3 * f + j] = Math.acos(Math.max(-1, Math.min(1, (u[0] * w[0] + u[1] * w[1] + u[2] * w[2]) / (Math.hypot(...u) * Math.hypot(...w) || 1)))) * 180 / Math.PI; }
@@ -30,13 +32,15 @@ export function splitPieces(m, count, { keep = null, ...w } = {}) {
   const heap = new Heap(), pairs = [], gain = (i, j) => { const a = G.get(i), b = G.get(j), w = a.nb.get(j); if (w === undefined) return null; const u = a.F.size < b.F.size ? [b, a] : [a, b], F = new Set(u[0].F); for (const f of u[1].F) F.add(f); const d = bend(F); if (d === Infinity) return null; return { e: d - a.d - b.d - w - small(a.a) - small(b.a) + small(a.a + b.a), d, F }; };
   const push = (i, j) => { const r = gain(i, j); if (r) { pairs.push([i, j, G.get(i).v, G.get(j).v, r.d]); heap.push(r.e, pairs.length - 1); } };
   for (const [i, g] of G) for (const j of g.nb.keys()) if (i < j) push(i, j);
-  const islands = new Set(); let left = G.size;
+  // drobný kus vedle velkého snese víc natažení, jinak by se rozpadl na titěrné dílky
+  let left = G.size; const enough = size * (ENOUGH + (ref ? LITTLE * Math.max(0, 1 - size / ref / 0.5) : 0));
   while (left > count && heap.size) {
-    const [i, j, vi, vj, d] = pairs[heap.pop()], a = G.get(i), b = G.get(j); if (!a || !b || a.v !== vi || b.v !== vj) continue;
+    const [i, j, vi, vj, d] = pairs[heap.pop()], e = heap.last, a = G.get(i), b = G.get(j); if (!a || !b || a.v !== vi || b.v !== vj) continue; if (!count && left <= most && e > enough) break;
     for (const f of b.F) { a.F.add(f); of[f] = i; } a.a += b.a; a.d = d; a.v++; G.delete(j); left--; a.nb.delete(j);
     for (const [k, w] of b.nb) { if (k === i) continue; a.nb.set(k, (a.nb.get(k) || 0) + w); const c = G.get(k); c.nb.delete(j); c.nb.set(i, a.nb.get(k)); }
     for (const k of a.nb.keys()) push(Math.min(i, k), Math.max(i, k));
   }
+  if (!count) return splitPieces(m, left, { keep, ref, most, ...w });
   // přesouvání plošek přes hranici, dokud to něčemu pomáhá
   for (let it = 0; it < (n > 700 ? 2 : 6); it++) {
     let moved = 0;

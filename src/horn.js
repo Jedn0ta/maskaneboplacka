@@ -110,7 +110,7 @@ function trace(m, start, tp, note, round) {
   return { m, h: Array.from(h), tip: t, C, H, N: Nn, B: Bn, len: S[S.length - 1], S, note, base: loop.v[0], round };
 }
 
-const frameAt = (ax, h) => {
+export const frameAt = (ax, h) => {
   const { H } = ax; let i = 0, j = H.length - 1; h = Math.max(0, Math.min(1, h));
   while (j - i > 1) { const k = (i + j) >> 1; if (H[k] <= h) i = k; else j = k; }
   const t = (h - H[i]) / (H[j] - H[i] || 1), mix = (A) => A[i].map((x, d) => x + t * (A[j][d] - x));

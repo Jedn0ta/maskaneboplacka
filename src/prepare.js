@@ -5,7 +5,7 @@ import { OBJLoader } from 'three/examples/jsm/loaders/OBJLoader.js';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { MeshBVH } from 'three-mesh-bvh';
 import { MeshoptDecoder } from 'meshoptimizer/decoder';
-import { weld, makeMesh, bbox, faceData, cutByField, keepFaces, edgeMap } from './mesh.js';
+import { weld, makeMesh, bbox, faceData, cutByField, keepFaces, edgeMap, unkey, dropCrumbs } from './mesh.js';
 
 export async function readFile(name, buf) {
   const ext = name.toLowerCase().split('.').pop(); let root;
@@ -30,7 +30,7 @@ export async function readFile(name, buf) {
     for (let i = 0; i + 2 < n; i += 3) { const a = ix ? ix.getX(i) : i, c = ix ? ix.getX(i + 1) : i + 1, d = ix ? ix.getX(i + 2) : i + 2; T.push(b + a, b + (flip ? d : c), b + (flip ? c : d)); }
   });
   if (T.length < 12 || P.some((x) => !Number.isFinite(x))) throw new Error('V souboru není žádný použitelný 3D tvar.');
-  return normalize(P, T, ext === 'stl');
+  return { ...normalize(P, T, ext === 'stl'), meters: ext === 'glb' || ext === 'gltf' };
 }
 
 // Střed do nuly, úhlopříčka 300 jednotek
@@ -73,4 +73,16 @@ export function innerWall(src, mask) {
   for (let f = 0; f < n; f += Math.max(1, Math.floor(n / 900))) if (sel[f]) { const d = [0, 1, 2].map((i) => -N[3 * f + i]); ray.origin.set(...[0, 1, 2].map((i) => C[3 * f + i] + 0.02 * d[i])); ray.direction.set(...d); const h = bvh.raycastFirst(ray, THREE.DoubleSide); if (h) t.push(h.distance); }
   if (t.length > 4) { const w = t.sort((a, b2) => a - b2)[t.length >> 1] * 1.5, q = []; if (w < 30) { for (let f = 0; f < n; f++) if (sel[f] && nb[f].some((x) => !sel[x])) q.push([f, f, false]); while (q.length) { const [f, s0, rim] = q.pop(); for (const x of nb[f]) { if (sel[x] || Math.hypot(C[3 * x] - C[3 * s0], C[3 * x + 1] - C[3 * s0 + 1], C[3 * x + 2] - C[3 * s0 + 2]) > w || (rim && dot(f, x) < 0.75)) continue; sel[x] = 1; q.push([x, s0, true]); } } } }
   return sel;
+}
+
+// Model pro 3D tisk má dvě stěny. Když vnitřní kopíruje vnější v malé vzdálenosti, nechá jen vnější.
+export function outerOnly(src, dbg = null) {
+  const m = makeMesh(src.P, src.T), { A, C, N } = faceData(m), tot = A.reduce((s, x) => s + x, 0), size = Math.sqrt(tot / 2), E = edgeMap(m);
+  // Vnitřní stěna je dutá, vnější vypouklá. U tenkého plného tvaru (roh, ucho) jsou vypouklé obě strany, tam se nic nebere.
+  const hollow = (s) => { const H = [0, 0]; for (const [k, L] of E) { if (L.length !== 2 || s[L[0]] !== s[L[1]]) continue; const [f, g] = L, [a, b] = unkey(k), d = Math.max(-1, Math.min(1, N[3 * f] * N[3 * g] + N[3 * f + 1] * N[3 * g + 1] + N[3 * f + 2] * N[3 * g + 2])), x = [0, 1, 2].reduce((q, i) => q + N[3 * f + i] * (C[3 * g + i] - C[3 * f + i]), 0); if (d > 0.5) H[s[f] ? 1 : 0] += Math.acos(d) * Math.hypot(m.P[3 * a] - m.P[3 * b], m.P[3 * a + 1] - m.P[3 * b + 1], m.P[3 * a + 2] - m.P[3 * b + 2]) * (x > 0 ? -1 : 1); } if (dbg) (dbg.h ||= []).push([+(H[1] / H[0]).toFixed(2), +H[0].toFixed(0)]); return H[0] > 0.5 * size && H[1] < -0.35 * H[0]; };
+  for (const front of [true, false]) {
+    const s = innerWall(src, front); if (!s) continue; const part = s.reduce((a, x, f) => a + x * A[f], 0) / tot; if (part < 0.25 || part > 0.58 || !hollow(s)) continue;
+    const r = dropCrumbs(keepFaces(m, (f) => !s[f]), 0.01), pr = projector(r), D = []; for (let f = 0, k = Math.max(1, Math.floor(A.length / 2500)); f < A.length; f += k) if (s[f]) { const q = [C[3 * f], C[3 * f + 1], C[3 * f + 2]], p = pr(q); D.push(Math.hypot(q[0] - p[0], q[1] - p[1], q[2] - p[2]) / size); } D.sort((a, b) => a - b);
+    if (D.length > 10 && D[D.length >> 1] < 0.07 && D[Math.floor(D.length * 0.9)] < 0.16) return { P: r.P, T: r.T };
+  } return null;
 }

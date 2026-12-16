@@ -1,6 +1,6 @@
 // Kostra (stovky trojúhelníků) ze zdrojového modelu a jemný povrch odvozený z kostry
 import { MeshoptSimplifier } from 'meshoptimizer/simplifier';
-import { makeMesh, compact, orient, smooth, edgeMap, unkey, key, faceData, splitEdges, dist, cutByField, keepFaces, boundaryLoops, vertexFaces } from './mesh.js';
+import { makeMesh, compact, orient, smooth, edgeMap, unkey, key, faceData, splitEdges, dist, cutByField, keepFaces, boundaryLoops, vertexFaces, manifold, dropCrumbs } from './mesh.js';
 
 // Sjednotí zdroj: směr plošek, rozumný počet trojúhelníků
 export async function cleanSource(P, T, limit = 45000) {
@@ -35,7 +35,7 @@ export async function makeCage(src, { count = 400, smoothing = 0, sym = null } =
     const run = (c) => { const [ix] = MeshoptSimplifier.simplifyWithAttributes(m.T, Float32Array.from(m.P), 3, new Float32Array(n), 1, [0], lock, Math.max(4, c) * 3, 1, []); return ix; };
     const ix = run(count); if (ix.length >= 12) m = compact(makeMesh(m.P, ix));
   }
-  return orient(m);
+  return orient(dropCrumbs(manifold(m), 0.002));
 }
 
 const AUTO = Math.cos(75 * Math.PI / 180);

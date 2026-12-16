@@ -58,3 +58,16 @@ export function samplePumpkin(r = 85, n = 192, ribs = 8) {
   const P = [], T = [], M = 72; for (let j = 0; j <= M; j++) for (let i = 0; i < n; i++) { const a = Math.PI * j / M, b = 2 * Math.PI * i / n, q = r * (1 - 0.25 * Math.sin(a) ** 0.7 * (1 - Math.abs(Math.sin(ribs * b / 2)) ** 0.8)), c = Math.cos(a), d = 0.08 * r * Math.exp(-((a / 0.5) ** 2)); P.push(q * Math.sin(a) * Math.cos(b), (c > 0 ? 0.88 : 0.62) * r * c - d, -q * Math.sin(a) * Math.sin(b)); }
   for (let j = 0; j < M; j++) for (let i = 0; i < n; i++) { const a = j * n + i, b = j * n + (i + 1) % n; T.push(a, a + n, b, b, a + n, b + n); } return { P, T };
 }
+// Rohy k démonovi jako samostatné kusy, které zasahují do čela
+export function withHorns(m, mid, u) {
+  const P = [...m.P], T = [...m.T], n = 28, M = 26, c = Math.cos(0.45), z = Math.sin(0.45); for (const s of [1, -1]) {
+    const o = P.length / 3, put = (x, y, w) => P.push((s * (c * x + z * y + 34) - mid[0]) / u, (-z * x + c * y + 66 - mid[1]) / u, (w + 52 - mid[2]) / u), tri = (a, b, d) => (s > 0 ? T.push(o + a, o + b, o + d) : T.push(o + a, o + d, o + b));
+    for (let j = 0; j < M; j++) { const t = j / M, r = 17 * (1 - t), b = t * 1.5; for (let i = 0; i < n; i++) { const a = 2 * Math.PI * i / n; put(r * Math.cos(a), 66 * Math.sin(b) - r * Math.sin(a) * Math.sin(b), -54 * (1 - Math.cos(b)) - r * Math.sin(a) * Math.cos(b)); } } put(0, 66 * Math.sin(1.5), -54 * (1 - Math.cos(1.5))); put(0, 0, 0);
+    for (let j = 0; j + 1 < M; j++) for (let i = 0; i < n; i++) { const a = j * n + i, b = j * n + (i + 1) % n; tri(a, b, a + n); tri(b, b + n, a + n); } for (let i = 0; i < n; i++) { tri((M - 1) * n + i, (M - 1) * n + (i + 1) % n, M * n); tri(M * n + 1, (i + 1) % n, i); }
+  } return [P, T];
+}
+// Helma s hřebenem, vpředu otevřená
+export function sampleHelmet() {
+  const U = 140, V = 80, P = [], T = []; for (let j = 0; j <= V; j++) for (let i = 0; i <= U; i++) { const a = (i / U - 0.5) * 2 * Math.PI, b = (j / V - 0.3) / 0.7 * Math.PI / 2, c = Math.max(0, Math.cos(b)), d = Math.min(Math.abs(a), Math.PI - Math.abs(a)) * 95 * c, k = 13 * Math.exp(-((d / 8) ** 2)) * Math.max(0, Math.sin(b + 0.25)); P.push((94 + k) * Math.sin(a) * c, 122 * Math.sin(b) + k * Math.sin(Math.max(0, b)), (114 + k) * Math.cos(a) * c); }
+  for (let j = 0; j < V; j++) for (let i = 0; i < U; i++) { const y = j / V, x = Math.abs(i / U - 0.5); if (y < 0.36 && x < 0.13 + 0.05 * y) continue; const a = j * (U + 1) + i; T.push(a, a + 1, a + U + 1, a + 1, a + U + 2, a + U + 1); } return { P, T };
+}

@@ -68,6 +68,15 @@ export function weld(P, T, eps) {
   return { P: Q, T: R };
 }
 
+// Každá hrana nejvýš dvě plošky a kolem každého bodu jeden vějíř. Slepené záhyby zmizí, sousedé se spárují podle směru plochy.
+export function manifold(m) {
+  const twin = new Map(), drop = new Set(); for (let f = 0; f < m.T.length / 3; f++) { const k = [m.T[3 * f], m.T[3 * f + 1], m.T[3 * f + 2]].sort((a, b) => a - b).join(); if (twin.has(k)) { drop.add(f); drop.add(twin.get(k)); twin.delete(k); } else twin.set(k, f); }
+  if (drop.size) m = keepFaces(m, (f) => !drop.has(f)); const { P, T } = m, { N } = faceData(m), E = edgeMap(m), up = Int32Array.from({ length: T.length }, (_, i) => i), find = (i) => { while (up[i] !== i) i = up[i] = up[up[i]]; return i; }, at = (f, v) => { for (let j = 0; j < 3; j++) if (T[3 * f + j] === v) return 3 * f + j; }, way = (f, a, b) => T[3 * f + ((at(f, a) % 3) + 1) % 3] === b;
+  for (const [k, L] of E) { const [a, b] = unkey(k), C = []; for (let i = 0; i < L.length; i++) for (let j = i + 1; j < L.length; j++) { const f = L[i], g = L[j]; C.push([N[3 * f] * N[3 * g] + N[3 * f + 1] * N[3 * g + 1] + N[3 * f + 2] * N[3 * g + 2] - (L.length > 2 && way(f, a, b) === way(g, a, b) ? 4 : 0), f, g]); } C.sort((x, y) => y[0] - x[0]); const done = new Set(); for (const [q, f, g] of C) { if (done.has(f) || done.has(g) || q < -2) continue; done.add(f); done.add(g); for (const v of [a, b]) up[find(at(f, v))] = find(at(g, v)); } }
+  const first = new Map(), id = new Map(), Q = Array.from(P), R = new Uint32Array(T.length); for (let i = 0; i < T.length; i++) { const r = find(i), v = T[i]; let w = id.get(r); if (w === undefined) { if (first.has(v)) { w = Q.length / 3; Q.push(P[3 * v], P[3 * v + 1], P[3 * v + 2]); } else { w = v; first.set(v, r); } id.set(r, w); } R[i] = w; }
+  return compact(makeMesh(Q, R));
+}
+
 // Zahodí odřezky menší než daný podíl plochy
 export function dropCrumbs(m, frac = 0.003) {
   const { id, count } = components(m), { A } = faceData(m), a = new Float64Array(count); let t = 0;
