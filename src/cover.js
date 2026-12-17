@@ -1,5 +1,5 @@
 // Zakrytí hlavy: obličejová maska dostane temeno, nebo celou zadní část hlavy. Navazuje na okraj masky, takže sedí k jakémukoli obličeji.
-import { HUMAN_RIM, BEAST_RIM } from './rims.js'; import { Half } from './lowpoly.js'; import { human, beast } from './masks.js';
+import { HUMAN_RIM, BEAST_RIM, PLUS_RIM } from './rims.js'; import { Half } from './lowpoly.js'; import { human, beast } from './masks.js';
 const { max, min, hypot, sin, cos, PI } = Math;
 
 // Pruhy přes temeno dozadu, pro základní obličej: [od středu ke straně][místo od čela k zátylku]
@@ -13,7 +13,7 @@ const along = (L, u) => { const x = max(0, min(1, u)) * (L.length - 1), i = min(
 
 // h: půlka obličeje s pojmenovanými body, how: 1 temeno, 2 celá hlava
 export function cover(h, how) {
-  if (!how) return h; const p = h.p, R = p.r0 ? BEAST_RIM : HUMAN_RIM, top = R.top, side = R.side.filter((k) => p[k]); if (!top.every((k) => p[k]) || side.length < 2) return h;
+  if (!how) return h; const p = h.p, R = p.k5 ? PLUS_RIM : p.r0 ? BEAST_RIM : HUMAN_RIM, top = R.top, side = R.side.filter((k) => p[k]); if (!top.every((k) => p[k]) || side.length < 2) return h;
   // Hlava sahá asi 110 mm nad oči. Zvířata mají čelo nízké, s temenem by se do masky nevešla, tak se čelo zvedne.
   const eyes = ['ei', 'u1', 'u2', 'eo', 'l1', 'l2'].filter((k) => p[k]), ey = eyes.reduce((s, k) => s + p[k][1], 0) / eyes.length, lift = max(0, min(45, ey + 110 - p[top[0]][1])); if (lift > 1) for (const k in p) { const f = k[0] === 't' ? (k === 't3' ? 0.5 : 1) : k[0] === 'f' && k !== 'f3' ? 0.4 : 0; if (f) p[k] = [p[k][0], p[k][1] + f * lift, p[k][2]]; } h.lift = lift;
   // okraj pokračuje i po přidaných ploškách (spodní čelist, tvářové cípy): jde se po hranách, které patří jen jedné plošce

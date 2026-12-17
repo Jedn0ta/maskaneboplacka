@@ -102,3 +102,7 @@ npm run build
 | `test/` | zkoušky výpočtů, všech hotových masek, zakrytí hlavy, vzorů střihu a skládačky |
 
 Použité knihovny: three.js, three-mesh-bvh, meshoptimizer (MIT), písma Figtree a Sora (SIL Open Font License).
+
+## Maska+
+
+Lidský obličej v `src/plus-data.js` vychází z modelu MakeHuman (soubory modelu a tvarů jsou pod CC0 1.0). Aplikace obsahuje jen vybrané body hlavy a jejich posuny, žádný kód MakeHuman v ní není. Data se připravují skripty v `nastroje/maska-plus`.

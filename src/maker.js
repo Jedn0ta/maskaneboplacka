@@ -1,6 +1,6 @@
 // Skládačka: maska z vybraných částí obličeje. Všechny části sdílejí jednu síť s pojmenovanými body,
 // takže se sousední díly vždycky potkají, ať se vybere cokoli. Rohy, uši a ozdoby se usadí na hotový povrch.
-import { human, beast, nares, lips, bite, calm, MASKS } from './masks.js'; import { pts, smoothed } from './lowpoly.js'; import { makeMesh, key } from './mesh.js'; import { SHAPES } from './shapes.js'; import { cover } from './cover.js'; import { restyle, finer } from './styles.js'; import { MASCOT, buildMascot, mascotSpec } from './mascot.js'; import { BODY, buildBody, bodySpec } from './body.js';
+import { human, beast, nares, lips, bite, calm, MASKS } from './masks.js'; import { pts, smoothed } from './lowpoly.js'; import { makeMesh, key } from './mesh.js'; import { PLUS, plusHalf, plusSpec, plusDice } from './plus.js'; import { SHAPES } from './shapes.js'; import { cover } from './cover.js'; import { restyle, finer } from './styles.js'; import { MASCOT, buildMascot, mascotSpec } from './mascot.js'; import { BODY, buildBody, bodySpec } from './body.js';
 const { hypot, sin, cos, PI, max, min, abs } = Math;
 
 // --- co se dá vybrat -------------------------------------------------------
@@ -25,7 +25,7 @@ export const PARTS = {
 };
 for (const f in PARTS) for (const q in PARTS[f]) for (const v of PARTS[f][q].v) if (v[0][0] === '+') v[1] = SHAPES[f][q][v[0].slice(1)][0];
 // maskot a brnění mají vlastní stavbu, doplňky a vzory střihu z masek se jich netýkají
-PARTS.m = MASCOT; PARTS.b = BODY; export const isMask = (d) => typeof d !== 'object' || 'hz'.includes(d.fam), START = { h: () => specOf('face'), z: () => specOf('fox'), m: () => mascotSpec(), b: () => bodySpec() };
+PARTS.m = MASCOT; PARTS.b = BODY; PARTS.p = PLUS; export const isMask = (d) => typeof d !== 'object' || 'hzp'.includes(d.fam), START = { p: () => plusSpec(), h: () => specOf('face'), z: () => specOf('fox'), m: () => mascotSpec(), b: () => bodySpec() };
 // doplňky: [kusy masky, název, ke kterému bodu patří]
 export const EXTRA = {
   usi: { t: 'Uši', v: { lisci: ['fox.1', 'Liščí'], kocici: ['cat.1', 'Kočičí'], vlci: ['wolf.1', 'Vlčí'], medvedi: ['bear.1', 'Kulaté'], kralici: ['rabbit.1', 'Králičí'], mysi: ['mouse.2', 'Myší'], praseci: ['pig.1', 'Prasečí'], psi: ['dog.1', 'Svislé'], netopyri: ['bat.1', 'Netopýří'], slon: ['elephant.1', 'Sloní'], opici: ['monkey.1', 'Opičí'], elfi: ['upir.2', 'Elfí'], skreti: ['goblin.1', 'Skřetí'], byci: ['bull.2', 'Býčí'] } },
@@ -101,7 +101,7 @@ const dirOf = (p) => { const d = p.map((x, i) => x - EYE[i]), l = hypot(...d) ||
 const skin = (h) => smoothed(h.mesh(), { levels: 1, level: 0 });
 const skins = new Map(), home = (k) => skins.get(k) || skins.set(k, skin(half(k))).get(k);
 // bod na obličeji podle jména; zvíře má místo úst spodek čenichu
-const SAME = { hrbet: ['n1', 'r1'], m1: ['m1', 'w2'], q1: ['q1', 'w2'], q0: ['q0', 'w3'], mc: ['mc', 'w1'], n2: ['n2', 'n0'], h0: ['h0', 'w3'] }, spot = (p, n) => p[SAME[n][p.r0 ? 1 : 0]] || (p.w2 && p.h1 ? { m1: [14, (p.n3[1] + p.h0[1]) / 2 + 2, (p.n3[2] + p.h0[2]) / 2], mc: p.p1 }[n === 'mc' ? 'mc' : 'm1'] : null) || p.h0 || [0, -60, 90];
+const SAME = { hrbet: ['n1', 'r1'], m1: ['m1', 'w2'], q1: ['q1', 'w2'], q0: ['q0', 'w3'], mc: ['mc', 'w1'], n2: ['n2', 'n0'], h0: ['h0', 'w3'] }, spot = (p, n) => p[p.k5 ? { m1: 'm2', q1: p.q2 ? 'q2' : 'g2', q0: p.q0 ? 'q0' : 'mm' }[n] || SAME[n][0] : SAME[n][p.r0 ? 1 : 0]] || (p.w2 && p.h1 ? { m1: [14, (p.n3[1] + p.h0[1]) / 2 + 2, (p.n3[2] + p.h0[2]) / 2], mc: p.p1 }[n === 'mc' ? 'mc' : 'm1'] : null) || p.h0 || [0, -60, 90];
 const AROUND = [0, 5, 10, 16, 23, 31, 40].flatMap((a) => [0, 6, -6, 13, 22].map((b) => [a, b])).concat([[-6, 0], [-12, 0]], [6, 12, 18, 25, 33].flatMap((c) => [[0, 0, c], [0, 8, c], [0, -8, c], [12, 0, c]])).sort((a, b) => hypot(...a) - hypot(...b));
 function extra(h, body, c, x) {
   const V = EXTRA[c].v[x.id]; if (!V) return []; const [from, , at] = V, [k, ix] = from.split('.'), L = ix.split('+').map((i) => made(k)[+i]), foot = L[0].foot, size = 1 + 0.45 * max(-1, min(1, x.size || 0)), up = max(-1, min(1, x.up || 0)), side = max(-1, min(1, x.side || 0)), tilt = max(-1, min(1, x.tilt || 0)) * 35 * PI / 180, pair = !!L[0].two, A = foot.at.slice(); let to, D = [0, 0, 0];
@@ -123,9 +123,14 @@ export function extraMesh(c, id) {
   const g = smoothed({ P, T, E: S.map(([a, b]) => [a, b, -1]) }, { levels: 1, level: 0 }).cage, r = makeMesh(g.P, g.T); for (const [a, b] of g.S) r.S.add(key(a, b)); for (const [a, b] of g.H) r.H.add(key(a, b)); return { t: V[1], cage: r, at, up };
 }
 
+// Maska+: anatomický obličej, zakrytí hlavy a doplňky jako u skládačky
+function plusMask(o) {
+  const h = plusHalf(o), bare = h.copy(); if (o.cover) { cover(h, o.cover); cover(bare, o.cover); } const out = [h.mesh()], X = Object.entries(o.x || {}).filter(([, x]) => x?.id);
+  if (X.length) { const body = skin(bare); for (const [c, x] of X) out.push(...extra(bare, body, c, x).map((m) => (c === 'zuby' ? bite({ p: { ...h.p, La: h.p.mm, Lb: h.p.g2, Lc: h.p.mc, Qa: h.p.q0 || h.p.mm, Qb: h.p.q2 || h.p.g2, Ra: h.p.m0, Rb: h.p.m2, Sa: h.p.d0, Sb: h.p.d2 } }, m) : m))); } return out;
+}
 // Ze zadání udělá kusy jako hotová maska: obličej a k němu usazené doplňky
 export function build(o) {
-  if (o.fam === 'm') return buildMascot(o); if (o.fam === 'b') return Object.assign(buildBody(o), { apart: true });
+  if (o.fam === 'p') return plusMask(o); if (o.fam === 'm') return buildMascot(o); if (o.fam === 'b') return Object.assign(buildBody(o), { apart: true });
   const h = settle(shape(o.fam === 'z' ? snout(o) : face(o), o), o.fam), out = []; if (src(o.v.oci) === 'gas') ring(h); calm(h); const bare = h.copy(); if (src(o.v.nos) !== 'skull' && !['pig', 'elephant', 'shark', 'jelenlebka', 'vranilebka'].includes(src(o.v.cenich))) nares(h); if (src(o.v.usta) !== 'skull') lips(h); if (o.cover) { cover(h, o.cover); cover(bare, o.cover); } restyle(h, o.style); out.push(h.mesh()); if (h.flange) out.push(h.flange.mesh()); const X = Object.entries(o.x || {}).filter(([, x]) => x?.id); if (X.length) { const body = skin(bare); for (const [c, x] of X) out.push(...extra(bare, body, c, x).map((m) => (c === 'zuby' ? bite(h, m) : m))); } return out;
 }
 // Hotová maska s temenem, celou hlavou nebo jiným vzorem střihu
@@ -138,6 +143,7 @@ function ring(h) { const c = [0, 1, 2].map((d) => EYES.reduce((s, k) => s + h.p[
 
 // Náhodná maska: části z různých předloh, posuvníky jen mírně
 export function dice(fam, rnd = Math.random) {
+  if (fam === 'p') { const o = plusDice(rnd), any = (L) => L[Math.floor(rnd() * L.length)]; for (const [c, chance] of [['usi', 0.3], ['rohy', 0.4]]) if (rnd() < chance) o.x[c] = { id: any(Object.keys(EXTRA[c].v)), size: 0, up: 0, side: 0, tilt: 0 }; return o; }
   if (fam === 'm' || fam === 'b') { const o = START[fam](), P = PARTS[fam], any = (L) => L[Math.floor(rnd() * L.length)], skip = { cast: 1, ...(fam === 'b' ? { torzo: 0.1 } : { oci: 0.1, temeno: 0.6, srst: 0.75, krk: 0.15 }) }; for (const r in P) { const L = P[r].v.filter(([v]) => v), no = P[r].v.length > L.length; o.v[r] = no && rnd() < (skip[r] ?? (fam === 'b' ? 0.35 : 0.12)) ? '' : any(L)[0]; o.s[r] = Object.fromEntries(P[r].s.map(([k]) => [k, rnd() < 0.5 ? 0 : +(rnd() - 0.5).toFixed(2)])); } return o; }
   fam ||= rnd() < 0.5 ? 'h' : 'z'; const o = empty(fam), pick = (L) => L[Math.floor(rnd() * L.length)], P = PARTS[fam]; for (const r in P) { o.v[r] = pick(P[r].v)[0]; o.s[r] = Object.fromEntries(P[r].s.map(([k]) => [k, rnd() < 0.5 ? 0 : +(rnd() * 1.2 - 0.6).toFixed(2)])); }
   for (const [c, chance] of [['usi', fam === 'z' ? 0.85 : 0.35], ['rohy', 0.45], ['zuby', 0.4], ['ozdoby', 0.3]]) if (rnd() < chance && !(c === 'zuby' && ['eagle', 'raven', 'duck', 'owl', 'elephant'].includes(o.v.cenich))) o.x[c] = { id: pick(Object.keys(EXTRA[c].v)), size: +(rnd() * 0.8 - 0.4).toFixed(2), up: 0, side: 0, tilt: +(rnd() * 0.6 - 0.3).toFixed(2) }; { const c = rnd(); o.cover = c < 0.6 ? 0 : c < 0.8 ? 1 : 2; } return o;
