@@ -1,6 +1,6 @@
 {
   "name": "penkava",
-  "version": "0.13.1",
+  "version": "0.14.0",
   "private": true,
   "type": "module",
   "description": "Střihy masek a cosplay dílů z EVA pěny z 3D modelu",

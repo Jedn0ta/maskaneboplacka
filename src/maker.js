@@ -109,8 +109,8 @@ function extra(h, body, c, x) {
   else {
     const [d0] = dirOf(A), hh = ray(home(k), d0); let d = turn(d0, 0, up * 26 * PI / 180); if (pair) d = turn(d, 2, -side * 24 * PI / 180);
     // patka musí celá ležet na masce, jinak se kus posune na nejbližší místo, kde leží
-    const off = hh === null ? 0 : dirOf(A)[1] - hh, fits = (d) => { const t = ray(body, d); if (t === null) return 0; to = EYE.map((e, i) => e + d[i] * (t + off)); for (let i = 0; i < foot.n; i++) { const [dv, lv] = dirOf(put([0, 1, 2].map((q) => L[0].P[3 * i + q]))), tv = ray(body, dv); if (tv === null || tv < lv - 1) return 1; } return 2; };
-    let best = null; for (const [a, b, c = 0] of pair ? AROUND : AROUND.filter((q) => !q[1] && !q[2])) { const v = turn(turn(turn(d, 0, a * PI / 180), 2, b * PI / 180), 1, -c * PI / 180), f = fits(v); if (f && (!best || f > best.f)) best = { f, to }; if (f === 2) break; } if (!best) return []; to = best.to;
+    const off = hh === null ? 0 : dirOf(A)[1] - hh, fits = (d) => { const t = ray(body, d); if (t === null) return 0; let ok = 0; to = EYE.map((e, i) => e + d[i] * (t + off)); for (let i = 0; i < foot.n; i++) { const [dv, lv] = dirOf(put([0, 1, 2].map((q) => L[0].P[3 * i + q]))), tv = ray(body, dv); if (tv !== null && tv >= lv - 1 && (!pair || put([0, 1, 2].map((q) => L[0].P[3 * i + q]))[0] > 1.5)) ok++; } return 1 + ok / foot.n; };
+    let best = null; for (const [a, b, c = 0] of pair ? AROUND : AROUND.filter((q) => !q[1] && !q[2])) { const v = turn(turn(turn(d, 0, a * PI / 180), 2, b * PI / 180), 1, -c * PI / 180), f = fits(v); if (f && (!best || f > best.f + 1e-9)) best = { f, to }; if (f === 2) break; } if (!best) return []; to = best.to;
   }
   function put(v) { let q = v.map((y, d) => (y - A[d]) * size); q = turn(q, 0, up * 12 * PI / 180 * (at ? 0 : 1)); q = pair ? turn(q, 2, -tilt) : turn(q, 0, tilt); return q.map((y, d) => y + to[d]); }
   return L.map((m) => { const P = m.P.slice(), n = P.length / 3, two = !!m.two; for (let i = 0; i < n; i++) { const s = two && i >= n / 2 ? -1 : 1, v = put([s * P[3 * i], P[3 * i + 1], P[3 * i + 2]]); P[3 * i] = s * v[0]; P[3 * i + 1] = v[1]; P[3 * i + 2] = v[2]; } return { ...m, P, half: undefined }; });
@@ -125,7 +125,7 @@ export function extraMesh(c, id) {
 
 // Ze zadání udělá kusy jako hotová maska: obličej a k němu usazené doplňky
 export function build(o) {
-  if (o.fam === 'm') return buildMascot(o); if (o.fam === 'b') return buildBody(o);
+  if (o.fam === 'm') return buildMascot(o); if (o.fam === 'b') return Object.assign(buildBody(o), { apart: true });
   const h = settle(shape(o.fam === 'z' ? snout(o) : face(o), o), o.fam), out = []; if (src(o.v.oci) === 'gas') ring(h); const bare = h.copy(); if (src(o.v.nos) !== 'skull' && !['pig', 'elephant', 'shark', 'jelenlebka', 'vranilebka'].includes(src(o.v.cenich))) nares(h); if (o.cover) { cover(h, o.cover); cover(bare, o.cover); } restyle(h, o.style); out.push(h.mesh()); if (h.flange) out.push(h.flange.mesh()); const X = Object.entries(o.x || {}).filter(([, x]) => x?.id); if (X.length) { const body = skin(bare); for (const [c, x] of X) out.push(...extra(bare, body, c, x)); } return out;
 }
 // Hotová maska s temenem, celou hlavou nebo jiným vzorem střihu

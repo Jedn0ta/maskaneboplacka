@@ -4,7 +4,7 @@ Dříve Maska nebo placka.
 
 Webová aplikace, která z 3D modelu připraví střih z EVA pěny: maska, helma, zbroj, zbraň, cokoli. Žádný typ se nevybírá, střih se navrhne podle tvaru. Celá je v jednom souboru `dist/index.html`, stačí ho nahrát na web. Model se zpracuje v prohlížeči a nikam se neposílá.
 
-## Co umí (verze 0.13.1)
+## Co umí (verze 0.14.0)
 
 Studio má dvě pracovní plochy a přepíná se mezi nimi nahoře. **Model** je tvar v prostoru, **Podložka** nese hotové díly střihu. Jdou zobrazit i vedle sebe, nástroje pak patří té ploše, na kterou se kliklo naposled.
 
@@ -14,8 +14,8 @@ Studio má dvě pracovní plochy a přepíná se mezi nimi nahoře. **Model** je
 - **Model z více kusů:** každý kus má své písmeno (A, B, C). Menší se uřízne přesně na povrchu většího a na střihu je vyšrafované místo, kam se lepí.
 - **Hotové masky:** 73 předloh (klasické, zvířata, příšery, přilby a technika), každá ve čtyřech složitostech. Spoje jsou vedené ručně: dlouhé pruhy od temene k čenichu, obočí a oči zvlášť, přilby z pruhů odpředu dozadu. Dají se dál upravovat jako každý jiný model.
 - **Bez grafické karty:** když prohlížeč nedá WebGL, kreslí se náhradně na procesoru (`src/soft.js`), střih i tisk jsou stejné.
-- **Skládačka:** hlava, obočí, oči, nos, tváře, ústa, brada (nebo čenich) z různých předloh, posuvníky, uši, rohy, zuby a ozdoby, náhodná maska. Části sdílejí jednu síť, takže sousední díly na sebe vždycky navazují. Doplňky se usadí na povrch. Do skládačky jde otevřít i většina hotových masek.
-- **Maskoti:** velká hlava, do které se vejde hlava člověka (šířka asi 40 cm). Sedm tvarů hlavy, oči jako otvory nebo boule, čenichy, zobáky, chobot, uši, rohy, srst a krk: krátký s límcem, nebo dlouhý s průzorem ve výšce očí. Velikost podle obvodu hlavy.
+- **Skládačka:** hlava, obočí, oči, nos, tváře, ústa, brada (nebo čenich) z různých předloh, posuvníky, uši, rohy, zuby a ozdoby, náhodná maska. Části sdílejí jednu síť, takže sousední díly na sebe vždycky navazují. Doplňky se usadí na povrch: kus, který by přečníval, se posune, patka se dotáhne dovnitř a okraj dosedne přesně na masku. Do skládačky jde otevřít i většina hotových masek.
+- **Maskoti:** velká hlava, do které se vejde hlava člověka (šířka asi 40 cm). Sedm tvarů hlavy, oči jako otvory nebo boule, čenichy z hřbetu, dvou polštářků a brady, zobáky, chobot, uši, rohy, srst a krk: krátký s límcem, nebo dlouhý s průzorem ve výšce očí. Velikost podle obvodu hlavy.
 - **Brnění a těla:** torzo hrdinské, kulturista, štíhlé, ženské, tlusté, rytířský plát a hranatý pancíř, k tomu ramena, paže, předloktí, ruce, pás, stehna, kolena a holeně. Svaly drží díky spojům ve žlábcích i na hřebenech. Velikost podle obvodu hrudníku, u končetin je napsaný vnitřní obvod.
 - **Zakrytí hlavy:** maska může končit u čela, sahat až na temeno, nebo být na celou hlavu. Navazuje na okraj jakéhokoli obličeje a čelo zvířat se zvedne, aby se hlava vešla.
 - **Vzory střihu:** stejný tvar rozdělený pokaždé jinak: po tvaru, pásy, lamely, žebra, plošky. Každý vzor má čtyři stupně podle počtu dílů. Posunuté body při přepnutí zůstanou.
@@ -45,7 +45,7 @@ Studio má dvě pracovní plochy a přepíná se mezi nimi nahoře. **Model** je
 
 **Pěnkava radí:** pták na ploše dává tipy podle toho, co se zrovna dělá a co na střihu nesedí. Klepnutím na logo se vypne a zapne. Návod po kapitolách je pod F1.
 
-**Projekt:** uložení a otevření souboru `.penkava` (otevře i starší `.placka`) i s ručním rozložením (ze souborů verze 0.2 převede tvar, spoje je potřeba rozvrhnout znovu), zpět a vpřed. Panely jdou odepnout, sbalit, zavřít a rozložení si stránka pamatuje.
+**Projekt:** uložení a otevření souboru `.penkava` (otevře i starší `.placka`) i s ručním rozložením (ze souborů verze 0.2 převede tvar, spoje je potřeba rozvrhnout znovu), zpět a vpřed. Nastavení je vpravo v pěti záložkách (Díly, Rozdělení, Tvar, Velikost, Tisk), které se vždy vejdou na obrazovku. Záložku jde odepnout do okna, sloupec rozšířit a stránka si to pamatuje. Vybraný díl je oranžový a ostatní zblednou.
 
 ## Jak se to počítá
 

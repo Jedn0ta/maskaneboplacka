@@ -66,7 +66,7 @@ export function tidy(m, S, frac = 0.006) {
 // Zkouška nanečisto: díl, který by se musel hodně natahovat nebo by se přeložil přes sebe, se ještě rozpůlí
 function ease(c, S, skip, lim = 0.085, sym = null, force = []) {
   for (let it = 0; it < 3; it++) {
-    const m = { ...c, S }, { id, info } = pieces(m), tot = sum(info.map((p) => p.area)), d = derive(m, m.sharp ? 0.72 : 0.5, 4500), r = layFlat(d.mesh, { scale: 1, foam: 0, bend: false, sym }), bad = new Set(); for (const p of r.pieces) { if (p.f0 === undefined) continue; const q = id[d.par[p.f0]]; if (!skip(d.par[p.f0]) && info[q].area > 0.008 * tot && (p.cross || p.problem || p.stretch > lim)) bad.add(q); }
+    const m = { ...c, S, mid: sym }, { id, info } = pieces(m), tot = sum(info.map((p) => p.area)), d = derive(m, m.sharp ? 0.72 : 0.5, 4500), r = layFlat(d.mesh, { scale: 1, foam: 0, bend: false, sym }), bad = new Set(); for (const p of r.pieces) { if (p.f0 === undefined) continue; const q = id[d.par[p.f0]]; if (!skip(d.par[p.f0]) && info[q].area > 0.008 * tot && (p.cross || p.problem || p.stretch > lim)) bad.add(q); }
     if (!it) for (const f of force) bad.add(id[f]); if (!bad.size) break; let more = false; for (const q of bad) { const g = keepFaces({ ...c, S: new Set() }, (f) => id[f] === q), back = []; if (g.T.length < 12) continue; g.map.forEach((x, v) => { if (x >= 0) back[x] = v; }); for (const k of splitPieces(g, 2)) { const [x, y] = unkey(k); S.add(key(back[x], back[y])); more = true; } } if (!more) break;
   } return S;
 }

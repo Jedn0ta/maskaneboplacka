@@ -8,7 +8,7 @@ export const unkey = (k) => [Math.floor(k / K), k % K];
 export const makeMesh = (P, T) => ({
   P: Float64Array.from(P), T: Uint32Array.from(T), S: new Set(), H: new Set(), sel: new Uint8Array(T.length / 3),
 });
-export const cloneMesh = (m) => ({ P: m.P.slice(), T: m.T.slice(), S: new Set(m.S), H: new Set(m.H), sel: m.sel.slice(), sharp: m.sharp });
+export const cloneMesh = (m) => ({ P: m.P.slice(), T: m.T.slice(), S: new Set(m.S), H: new Set(m.H), sel: m.sel.slice(), sharp: m.sharp, mid: m.mid });
 
 export function edgeMap(m) {
   const E = new Map(), T = m.T;
@@ -492,6 +492,16 @@ export function seamLines(S, stop = new Set()) {
   const walk = (a, b) => { const p = [a, b]; done.add(key(a, b)); let u = a, v = b; for (;;) { const L = g.get(v); if (L.length !== 2 || stop.has(v)) break; const w = L[0] === u ? L[1] : L[0]; if (done.has(key(v, w))) break; done.add(key(v, w)); p.push(w); u = v; v = w; } return p; };
   for (const [v, L] of g) if (L.length !== 2 || stop.has(v)) for (const u of L) if (!done.has(key(v, u))) out.push(walk(v, u));
   for (const [v, L] of g) for (const u of L) if (!done.has(key(v, u))) out.push(walk(v, u));
+  return out;
+}
+
+// Místa, kde k průběžné hraně dílu přijde spoj dvou jeho sousedů: [bod, předchozí a další bod průběžné hrany].
+// Roh dílu je značka sám o sobě, na rovné hraně ale bez čárky není poznat, kam spoj patří.
+export function meets(m, P = m.P, stop = new Set(), turn = 0.9) {
+  const g = seamGraph(m.S), at = new Map(), out = []; for (const [v, L] of g) if (L.length > 2 && !stop.has(v)) at.set(v, []); if (!at.size) return out;
+  for (let i = 0; i < m.T.length; i += 3) for (let j = 0; j < 3; j++) at.get(m.T[i + j])?.push([m.T[i + (j + 1) % 3], m.T[i + (j + 2) % 3]]);
+  const far = (v, a) => { let u = v, q = a; const l = dist(P, v, a); for (let i = 0, s = l; i < 2 && s < 2.5 * l; i++) { const L = g.get(q); if (!L || L.length !== 2) break; const n = L[0] === u ? L[1] : L[0]; u = q; q = n; s += dist(P, u, q); } return q; };
+  for (const [v, F] of at) { const next = new Map(F), wall = new Set(g.get(v)); for (const a of wall) { let b = a, n = 0, k = 0; do { const c = next.get(b); if (c === undefined) break; let x = 0, y = 0, z = 0; for (let d = 0; d < 3; d++) { const p = P[3 * b + d] - P[3 * v + d], q = P[3 * c + d] - P[3 * v + d]; x += p * q; y += p * p; z += q * q; } n += Math.acos(Math.max(-1, Math.min(1, x / Math.sqrt(y * z || 1)))); b = c; } while (!wall.has(b) && ++k < 60); if (wall.has(b) && b !== a && n > Math.PI - turn) out.push([v, far(v, a), far(v, b)]); } }
   return out;
 }
 
