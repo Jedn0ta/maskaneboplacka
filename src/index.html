@@ -45,7 +45,7 @@
       <section id="start" aria-label="Prázdný projekt"><h2>Prázdný projekt</h2><p>Vlož základní tvar a uprav ho po bodech.</p><div class="chips"><button data-act="sample:face">Obličej</button><button data-act="sample:fox">Zvíře</button><button data-act="sample:plate">Zahnutý plát</button><button data-act="sample:box">Kvádr</button><button data-act="sample:tube">Válec</button><button data-act="sample:ball">Koule</button><button data-act="sample:horn">Roh</button></div><p>Nebo <button class="lnk" data-act="open">otevři 3D model</button>, začni z <button class="lnk" data-act="plus">opravdového obličeje</button>, slož masku <button class="lnk" data-act="maker">ve skládačce</button>, nebo se vrať <button class="lnk" data-act="welcome">na úvodní okno</button>.</p></section>
       <div id="toast" role="alert" hidden></div>
       <div id="busy" hidden><i></i>Počítám</div>
-      <div id="brush" hidden></div>
+      <div id="brush" hidden></div><div id="partip" hidden></div>
     </div>
     <footer class="stfoot"><b id="fsel"></b><span id="fhint" role="status"></span><span id="finfo"></span></footer>
   </div>
@@ -102,6 +102,7 @@
   </aside>
 </div>
 <aside id="maker" aria-label="Skládačka" hidden></aside>
+<section id="plusroom" aria-label="Maska+" hidden></section>
 <div id="three"><svg id="ink" aria-hidden="true"><polygon id="lassoP"/><line id="sliceL"/><rect id="boxR"/></svg><div id="labels"></div><div id="marks"></div></div>
 <div id="plackaV"><canvas id="paperview" aria-label="Rozvržení dílů na listy"></canvas><p id="plackaMsg"></p></div>
 <input type="file" id="file" accept=".obj,.stl,.glb,.gltf,.penkava,.placka" hidden><input type="file" id="file2" accept=".obj,.stl,.glb,.gltf" hidden>
@@ -110,7 +111,7 @@
   <h2>Pěnkava</h2><p class="wsub">Pěnové studio. Z tvaru udělá střih z EVA pěny.</p>
   <nav class="wgo" aria-label="Začít">
     <button class="go1" data-act="blank"><span data-ic="cube"></span><span><b>Nový projekt</b><small>Prázdné studio, tvar si vložíš</small></span></button>
-    <button data-act="plus"><span data-ic="tvar"></span><span><b>Maska+</b><small>Opravdový obličej, výrazy, štětce</small></span></button>
+    <button data-act="plus"><span data-ic="tvar"></span><span><b>Maska+</b><small>Chytíš obličej a táhneš</small></span></button>
     <button data-act="maker"><span data-ic="mask"></span><span><b>Skládačka</b><small>Maska, maskot, brnění</small></span></button>
     <button data-act="open"><span data-ic="up"></span><span><b>Otevřít soubor</b><small>3D model nebo projekt</small></span></button>
     <button data-act="films"><span data-ic="film"></span><span><b>Ukázky</b><small>Jak se to dělá</small></span></button>

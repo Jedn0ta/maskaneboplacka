@@ -1,6 +1,6 @@
 // Maska+ a štětce: obličej z anatomické hlavy, spoje při výrazu zůstanou, modelování přežije posuvníky
 import test from 'node:test'; import assert from 'node:assert/strict';
-import { plusHalf, plusSpec, plusPoints, plusRest, plusDice, PLUS, MOODS } from '../src/plus.js'; import { BRUSHES, dab, under, handOf, withHand } from '../src/sculpt.js'; import { build, dice } from '../src/maker.js'; import { maskMesh, maskCage } from '../src/masks.js'; import { layFlat } from '../src/flat.js'; import { derive } from '../src/cage.js'; import { edgeMap, boundaryLoops, makeMesh } from '../src/mesh.js';
+import { plusHalf, plusSpec, plusPoints, plusRest, plusDice, grabPart, pullPart, PLUS, MOODS } from '../src/plus.js'; import { BRUSHES, dab, under, handOf, withHand } from '../src/sculpt.js'; import { readFileSync } from 'node:fs'; import { build, dice } from '../src/maker.js'; import { maskMesh, maskCage } from '../src/masks.js'; import { layFlat } from '../src/flat.js'; import { derive } from '../src/cage.js'; import { edgeMap, boundaryLoops, makeMesh } from '../src/mesh.js';
 const sym = { axis: 0, at: 0 }, cage = (o, l = 0) => { const c = maskCage(maskMesh(build(o), l), sym); c.sharp = 55; c.mid = sym; return c; };
 const flat = (o, l = 0) => layFlat(derive(cage(o, l), 0.72, 3000).mesh, { scale: 1.14, foam: 5, bend: true, sym });
 const withS = (r, k, x, v = 'klid') => { const o = plusSpec(v); o.s = { [r]: { [k]: x } }; return o; };
@@ -24,3 +24,8 @@ test('modelování štětcem přežije posuvník i otevření pusy', () => {
   const r = plusSpec('krik'), D = cage(r), d = withHand(D, hand, { mm: 1, mid: [0, 0, 0], sym, rest: plusRest(r) }); let top = 0; for (let i = 2; i < D.P.length; i += 3) top = Math.max(top, d.P[i] - D.P[i]); assert.ok(top > 7 && top < 11, 'nos po otevření pusy ' + top); for (let v = 0; v < D.P.length / 3; v++) if (Math.abs(D.P[3 * v]) < 1e-6) assert.ok(Math.abs(d.P[3 * v]) < 1e-6);
   assert.equal(handOf(C, C, { mm: 1, mid: [0, 0, 0] }), null);
 });
+test('tah za obličej: chycený bod jde za ukazatelem a mění se jen jeho část', () => {
+  for (const [n, part, D] of [['n2', 'nos', [0, -8, 0]], ['n2', 'nos', [0, 0, 8]], ['h0', 'brada', [0, -10, 0]], ['h0', 'brada', [0, 0, 8]], ['b2', 'oboci', [0, 0, 6]], ['m1', 'usta', [0, 0, 6]], ['p2', 'tvare', [4, 0, 4]], ['u3', 'oci', [0, 3, 0]], ['t1', 'celo', [0, 8, 0]]]) for (const v of ['klid', 'krik']) { const o = plusSpec(v), p = plusPoints(o), g = grabPart(o, p[n]); assert.equal(g.part, part, n); const r = pullPart(o, { part, name: n }, D), q = plusPoints(r); assert.deepEqual(Object.keys(r.s), [part]); const e = Math.hypot(...D.map((d, i) => q[n][i] - p[n][i] - d)); assert.ok(e < 0.45 * Math.hypot(...D), `${v} ${n} ${D} chybí ${e.toFixed(1)}`); assert.ok(Object.values(r.s[part]).every((x) => Math.abs(x) <= 1)); }
+  assert.equal(grabPart(plusSpec(), [0, 300, 0]), null); assert.deepEqual(grabPart(plusSpec(), [-35, 34, 90])?.part, grabPart(plusSpec(), [35, 34, 90])?.part);
+});
+test('skládačka a Maska+ jsou dvě různá okna', () => { const a = readFileSync('src/making.js', 'utf8'), h = readFileSync('src/index.html', 'utf8'); assert.ok(!/Maska\+|plusSpec/.test(a)); for (const k of ['Obličej', 'Zvíře', 'Maskot', 'Brnění']) assert.ok(a.includes(`>${k}</button>`)); assert.ok(h.includes('id="maker"') && h.includes('id="plusroom"')); });

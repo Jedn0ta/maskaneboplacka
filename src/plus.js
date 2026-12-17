@@ -90,3 +90,20 @@ export function plusRest(o) {
   const p = plusHalf(o).p, L = N.flatMap((n, i) => (p[n] ? [[p[n], [0, 1, 2].map((d) => HEAD.p[3 * i + d] - p[n][d])]] : []));
   return (q) => { const s = q[0] < 0 ? -1 : 1, a = [s * q[0], q[1], q[2]], e = [0, 0, 0]; let t = 0; for (const [b, d] of L) { const r = (a[0] - b[0]) ** 2 + (a[1] - b[1]) ** 2 + (a[2] - b[2]) ** 2, w = 1 / (r + 1) ** 2; t += w; for (let i = 0; i < 3; i++) e[i] += w * d[i]; } return [s * (a[0] + e[0] / t), a[1] + e[1] / t, a[2] + e[2] / t]; };
 }
+
+// --- tah přímo za obličej -------------------------------------------------------
+const PART_OF = (n) => (/^[tf]/.test(n) ? 'celo' : /^b/.test(n) ? 'oboci' : /^(a\d|ei|eo|u\d|l\d)$/.test(n) ? 'oci' : /^([nsv]\d|w0|x1)$/.test(n) ? 'nos' : /^([kpr]\d|w\d|x3)$/.test(n) ? 'tvare' : /^(m\w|g\d|q\d|d\d|e\d)$/.test(n) ? 'usta' : 'brada');
+// co se pod ukazatelem chytlo: bod [x, y, z] v mm na masce podle zadání → { part, name }; mimo obličej null
+export function grabPart(o, q) { const p = plusHalf(o).p, a = [Math.abs(q[0]), q[1], q[2]]; let b = null; for (const n of N) { if (!p[n]) continue; const r = Math.hypot(p[n][0] - a[0], p[n][1] - a[1], p[n][2] - a[2]); if (!b || r < b.r) b = { r, name: n }; } if (b.r > 32) return null; const part = PART_OF(b.name); return { part, name: part === 'celo' ? { f0: 't0', f1: 't1', f2: 't2', f3: 't3', f4: 't3' }[b.name] || b.name : b.name }; }
+// posune posuvníky části tak, aby chycený bod šel za ukazatelem: nejmenší změna, která posun D (mm) vystihne
+export function pullPart(o, { part, name }, D) {
+  const K = PLUS[part].s.map(([k]) => k).filter((k) => k !== 'otvor' && k !== 'vacky'), cur = { ...(o.s?.[part] || {}) }, at = (s) => plusPoints({ ...o, s: { ...o.s, [part]: s } })[name], goal = at(cur).map((x, i) => x + D[i]);
+  for (let it = 0; it < 3; it++) {
+    const now = at(cur), R = goal.map((x, i) => x - now[i]); if (Math.hypot(...R) < 0.2) break;
+    // každý posuvník jako směr, kterým bodem pohne; řeší se s malou cenou za změnu
+    const J = K.map((k) => { const v = cur[k] || 0, t = (s) => { const x = Math.max(-1, Math.min(1, v + s)); return [x - v, at({ ...cur, [k]: x })]; }, f = [0.25, -0.25].map(t).map(([d, q]) => (Math.abs(d) < 1e-6 ? null : q.map((y, i) => (y - now[i]) / d))), g = f.filter(Boolean); const best = g.length === 2 ? (g[0].reduce((s, y, i) => s + y * R[i], 0) >= 0 ? g[0] : g[1]) : g[0] || [0, 0, 0]; return best; });
+    const A = [0, 1, 2].map((i) => [0, 1, 2].map((j) => J.reduce((s, q) => s + q[i] * q[j], 0) + (i === j ? 2 : 0))), y = solve3(A, R); K.forEach((k, i) => { cur[k] = Math.max(-1, Math.min(1, (cur[k] || 0) + J[i][0] * y[0] + J[i][1] * y[1] + J[i][2] * y[2])); });
+  }
+  for (const k in cur) cur[k] = Math.abs(cur[k]) < 0.02 ? 0 : Math.round(cur[k] * 100) / 100; return { ...o, s: { ...o.s, [part]: cur } };
+}
+function solve3(A, b) { const d = (a) => a[0][0] * (a[1][1] * a[2][2] - a[1][2] * a[2][1]) - a[0][1] * (a[1][0] * a[2][2] - a[1][2] * a[2][0]) + a[0][2] * (a[1][0] * a[2][1] - a[1][1] * a[2][0]), D = d(A) || 1e-9; return [0, 1, 2].map((c) => d(A.map((r, i) => r.map((x, j) => (j === c ? b[i] : x)))) / D); }
