@@ -1,4 +1,5 @@
 // 3D pohled studia: pěna, kostra, švy, výběr, táhlo, podložka, hlava
+import { Soft } from './soft.js';
 import * as THREE from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import { TransformControls } from 'three/examples/jsm/controls/TransformControls.js';
@@ -15,7 +16,9 @@ const TC = TINT.map((c) => new THREE.Color(c));
 
 export class View {
   constructor(el) {
-    this.el = el; const r = this.r = new THREE.WebGLRenderer({ antialias: true, alpha: true }); r.setPixelRatio(Math.min(2, devicePixelRatio)); r.setClearColor(0, 0); el.prepend(r.domElement); this.cv = r.domElement;
+    this.el = el; let r; try { r = new THREE.WebGLRenderer({ antialias: true, alpha: true }); } catch { r = new Soft(); this.soft = true; } this.r = r; r.setPixelRatio(Math.min(2, devicePixelRatio)); r.setClearColor(0, 0); el.prepend(r.domElement); this.cv = r.domElement;
+    // grafika spadla za běhu: počkat na obnovení, jinak kreslit náhradně pod původní plátno, které dál chytá myš
+    if (!this.soft) { let t = 0; this.cv.addEventListener('webglcontextlost', (e) => { e.preventDefault(); clearTimeout(t); t = setTimeout(() => this.fallback(), 1200); }); this.cv.addEventListener('webglcontextrestored', () => { clearTimeout(t); this.draw(); }); }
     const s = this.s = new THREE.Scene(); this.cam = new THREE.PerspectiveCamera(30, 1, 5, 8000); this.cam.position.set(230, 330, 900);
     s.add(new THREE.HemisphereLight('#ffffff', '#93a0b3', 2.1)); const k = new THREE.DirectionalLight('#fffaf0', 2.3); k.position.set(-300, 500, 420); s.add(k); const b = new THREE.DirectionalLight('#dfeaff', 1); b.position.set(300, 200, -400); s.add(b);
     this.ctl = new OrbitControls(this.cam, this.cv); this.ctl.enableDamping = false; this.ctl.maxDistance = 5000; this.ctl.minDistance = 25; this.ctl.target.set(0, 100, 0); this.ctl.update(); this.ctl.addEventListener('change', () => this.draw());
@@ -33,6 +36,7 @@ export class View {
   setLine(n, a) { const [l, t] = this.L[n]; l.visible = t.visible = a.length > 0; if (a.length) { l.geometry.dispose(); l.geometry = t.geometry = new LineSegmentsGeometry().setPositions(a); } }
   setDots(n, a) { for (const o of this.D[n]) { o.visible = a.length > 0; } if (a.length) { const g = this.D[n][0].geometry; g.dispose(); const q = new THREE.BufferGeometry().setAttribute('position', new THREE.Float32BufferAttribute(a, 3)); for (const o of this.D[n]) o.geometry = q; } }
   resize() { const w = this.el.clientWidth, h = this.el.clientHeight; if (!w || !h) return; this.r.setSize(w, h); this.cam.aspect = w / h; if (this.off) this.cam.setViewOffset(w, h, this.off, 0, w, h); else this.cam.clearViewOffset(); this.cam.updateProjectionMatrix(); for (const [l] of Object.values(this.L)) l.material.resolution.set(w, h); this.draw(); }
+  fallback() { if (this.soft) return; this.soft = true; this.r = new Soft(); this.r.setPixelRatio(1); this.el.insertBefore(this.r.domElement, this.cv); this.cv.style.opacity = 0; this.resize(); this.onsoft?.(); }
   draw() { if (!this.q) this.q = requestAnimationFrame(() => { this.q = 0; this.render(); }); }
   render() { this.r.render(this.s, this.cam); this.after?.(); }
 
@@ -115,7 +119,7 @@ export class View {
   shot(dir, w, h, tags) {
     const keep = { p: this.cam.position.clone(), t: this.ctl.target.clone(), n: this.cam.near, f: this.cam.far, s: this.r.getPixelRatio() }, hide = [this.head, this.tc.getHelper(), ...Object.values(this.D).flat(), ...['wire', 'hard', 'esel', 'hover', 'axis'].flatMap((n) => this.L[n])].filter((x) => x?.visible); hide.forEach((x) => { x.visible = false; });
     this.r.setPixelRatio(1); this.r.setSize(w, h, false); this.r.setClearColor('#ffffff', 1); this.cam.clearViewOffset(); this.cam.aspect = w / h; for (const [l] of Object.values(this.L)) { l.material.resolution.set(w, h); l.material.linewidth *= 2; } this.fit(dir); cancelAnimationFrame(this.q); this.q = 0; this.cam.updateMatrixWorld(true); this.r.render(this.s, this.cam);
-    const c = document.createElement('canvas'); c.width = w; c.height = h; const x = c.getContext('2d'); x.drawImage(this.cv, 0, 0); const R = Math.round(w / 46), b = this.cv.getBoundingClientRect(); x.font = `600 ${R}px Figtree`; x.textAlign = 'center'; x.textBaseline = 'middle';
+    const c = document.createElement('canvas'); c.width = w; c.height = h; const x = c.getContext('2d'); x.drawImage(this.r.domElement, 0, 0); const R = Math.round(w / 46), b = this.cv.getBoundingClientRect(); x.font = `600 ${R}px Figtree`; x.textAlign = 'center'; x.textBaseline = 'middle';
     for (const t of tags) { if (!this.visible(t.p, t.tw)) continue; const q = this.world(t.p, t.tw).project(this.cam), X = (q.x + 1) / 2 * w, Y = (1 - q.y) / 2 * h; x.beginPath(); x.arc(X, Y, R * 1.05, 0, 7); x.fillStyle = '#12233a'; x.fill(); x.strokeStyle = '#fff'; x.lineWidth = R / 9; x.stroke(); x.fillStyle = '#fff'; x.fillText(t.t, X, Y + R * 0.06); } void b;
     for (const [l] of Object.values(this.L)) l.material.linewidth /= 2; hide.forEach((z) => { z.visible = true; }); this.r.setClearColor(0, 0); this.r.setPixelRatio(keep.s); this.cam.position.copy(keep.p); this.ctl.target.copy(keep.t); this.cam.near = keep.n; this.cam.far = keep.f; this.ctl.update(); this.resize();
     return { jpeg: Uint8Array.from(atob(c.toDataURL('image/jpeg', 0.9).split(',')[1]), (z) => z.charCodeAt(0)), pw: w, ph: h };
