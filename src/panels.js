@@ -38,6 +38,7 @@ function apply() {
 }
 export function openTab(id) { state.tab = id; apply(); }
 export const panelOn = (id) => flt(id) || tabOf(id) === state.tab;
+export const tabNow = () => state.tab;
 export function togglePanel(id) { st(id).col = 0; if (!flt(id)) state.tab = tabOf(id); apply(); if (!flt(id)) win(id).scrollIntoView({ block: 'nearest' }); }
 export function resetPanels() { state = fresh(); apply(); }
 export const PANELS = () => IDS.map((id) => { const w = win(id); return [id, w.dataset.title, w.dataset.ic]; });

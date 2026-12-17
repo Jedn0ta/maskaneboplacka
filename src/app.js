@@ -7,7 +7,7 @@ import { findSymmetry } from './segment.js';
 import { autoCage, propose, mend } from './auto.js';
 import { finish } from './settle.js'; import { seatParts, visible, seats, joinMeshes, unite } from './attach.js'; import { FORMS, MARKS, PART, EYES, MASK0, faceField, partField, warp, carry, guessFace, openings, maskCutsOf, frontOf, solid } from './form.js';
 import { fair, again } from './fair.js';
-import { advice, guideBody } from './advice.js';
+import { advice, guideBody, MORE } from './advice.js';
 import { readFile, normalize, projector, trim, nearestFace, innerWall, outerOnly } from './prepare.js';
 import { sampleBox, sampleTube, samplePlate, sampleHorn, sampleMask, sampleBall, sampleDemon, samplePumpkin, sampleHelmet, withHorns, maskCuts, demonCuts } from './samples.js';
 import { MASKS, GROUPS, maskMesh, maskCage } from './masks.js';
@@ -15,7 +15,7 @@ import { build, specOf, familyOf, dressable, dressed, extraMesh, isMask, EXTRA a
 import { View, TINT } from './view.js';
 import { Board } from './board.js';
 import { icon } from './icons.js';
-import { setupPanels, togglePanel, resetPanels, panelOn, PANELS, drag } from './panels.js';
+import { setupPanels, togglePanel, resetPanels, panelOn, tabNow, PANELS, drag } from './panels.js';
 
 const $ = (s) => document.querySelector(s), $$ = (s) => [...document.querySelectorAll(s)], TOUCH = matchMedia('(pointer:coarse)').matches;
 const cz = (x, d = 1) => (Math.abs(x) < 0.5 * 10 ** -d ? 0 : x).toLocaleString('cs-CZ', { maximumFractionDigits: d }), num = (s) => parseFloat(String(s).replace(/\s/g, '').replace('−', '-').replace(',', '.'));
@@ -539,6 +539,10 @@ const TIPS = {
   sel: 'Tažením posuneš bod, tažením mimo body vybereš oblast. Klávesy 1 až 4 přepínají body, hrany, plošky a díly.', rot: 'Otáčíš kolem středu výběru. Zapni měkký dosah, ať se přidá i okolí.', scl: 'Měřítko mění jen výběr. Velikost celé masky nastavíš v panelu Velikost.', smooth: 'Krátkými tahy uhladíš hrbolky. Síla se nastavuje v liště nahoře.', inflate: 'Tah povrch vytáhne, s klávesou Alt zatlačí.', add: 'Nový bod přidej tam, kde má spoj změnit směr.', knife: 'Klikej bod po bodu, nůž nařízne plošky přesně tam, kudy má vést spoj.', seam: 'Klik na hranu spoj přidá, druhý klik odebere. Tažením nakreslíš celou čáru najednou.', slice: 'Přetáhni čáru přes celý model. Řez jde skrz na druhou stranu.', lasso: 'Obkresli plošky a zvol Udělat díl, vznikne samostatný kus.', meas: 'Klikni na dva body. Délka platí ve skutečné velikosti.',
   msel: 'Díly můžeš posunout i na jiný list. Klávesa R je otočí o 90°, oranžovým úchytem je natočíš libovolně.', mpts: 'Když táhneš bod na spoji, upraví se i sousední díl, aby hrany dál seděly.', mcut: 'Čára přes celý díl ho rozdělí. Když skončí uvnitř, vznikne zářez.', mmeas: 'Zkontroluj si třeba šířku oka, než začneš řezat.',
 };
+const TABTIP = {
+  svy: ['Po tvaru vede spoje v hranách obličeje, Lamely a Pásy dělají spíš dojem brnění. Vyzkoušej je, body zůstanou tam, kde jsou.', null, 'vzory'], tvar: ['Vyber část obličeje a táhni posuvník. Když hýbe něčím jiným, zapni Kde co je a posaď popisky na správná místa.', null, 'tvar'],
+  velikost: ['Změř se přesně tam, kde maska bude. U hotových tvarů stačí obvod, ostatní rozměry se dopočítají.', null, 'start'], tisk: ['Značky pro lepení Hustě pomůžou u oblých spojů, kde se hrany snadno rozejdou.', null, 'lepeni'],
+};
 const goPiece = (n, t) => () => { if (ws !== 'maska') setMain('maska'); sel = { mode: 'p', set: new Set([n]) }; hi = -1; paint(); panels(); run('focus'); if (t) setTool(t); };
 function tips() {
   const L = [], add = (k, t, a, g) => L.push({ k, t, a, g }), act2 = (t, id) => [t, () => run(id)]; if (!st || !pc) { add('empty', 'Slož si masku, maskota nebo brnění ve skládačce, vyber hotový tvar, nebo nahraj vlastní 3D model. Střih navrhnu podle tvaru.', act2('Úvodní okno', 'welcome'), 'start'); return L; }
@@ -552,7 +556,8 @@ function tips() {
   q = bad((p) => !p.problem && p.gap > (big(st.kind) ? 8 : 3.4)); if (q) add('gap' + q.n, `Díl ${label(q.n)} má hranu delší než soused, místy o ${cm(q.gap)} mm. Do tří milimetrů se vmáčkne, na víc spoj posuň nebo srovnej.`, ['Ukázat díl', goPiece(q.n)], 'potize');
   if (c && checked()) { const l = pc.list.find((p) => repOf(p.n) === p.n && limp(p.n)); if (l) add('limp' + l.n, `Díl ${label(l.n)} tvar z modelu neudrží, po slepení se srovná. Veď přes něj ještě jeden spoj, nebo ho předem nahřej a ohni.`, ['Ukázat po slepení', () => { if (!show.glued) run('glued'); goPiece(l.n)(); }], 'ohyb'); }
   q = bad((p) => !p.problem && p.area < 300); if (q) add('tiny' + q.n, `Díl ${label(q.n)} má jen ${cm(q.area / 100, 1)} cm². Tak malý kousek se z pěny řeže špatně, zkus ho sloučit se sousedem.`, ['Ukázat díl', goPiece(q.n)], 'spoje');
-  // k právě zvolenému nástroji
+  // k otevřené záložce a zvolenému nástroji
+  if (!one && TABTIP[tabNow()]) add('z-' + tabNow(), ...TABTIP[tabNow()]);
   const t = ws === 'placka' ? mt : tool; if (TIPS[t]) add('t-' + t, TIPS[t], null, ws === 'placka' ? 'podlozka' : 'model'); if (one) return L;
   if (ws === 'maska') {
     if (canMake()) add('maker', isMask(st.auto.design) ? 'Nos, uši, rohy i bradu téhle masky můžeš vyměnit ve skládačce.' : 'Jednotlivé části, jejich tvar a velikost změníš ve skládačce.', act2('Otevřít skládačku', 'remake'), 'skladacka');
@@ -570,7 +575,7 @@ function tips() {
   }
   return L;
 }
-const bird = advice({ host: $('#cv'), logo: $('#brand'), tips, guide: showGuide, quiet: () => !!act || !!board.act || !!$('dialog[open]') || !!pop || !$('#busy').hidden || !$('#toast').hidden }); $('#welcome').addEventListener('close', () => setTimeout(() => bird.hello(), 1200));
+const bird = advice({ host: $('#cv'), logo: $('#brand'), tips, more: () => { const w = !st || !pc ? 'e' : ws === 'placka' ? 'p' : 'm'; return MORE.filter((x) => x[4].includes(w)).map(([k, t, a, g]) => ({ k, t, g, a: a && [a[0], () => run(a[1])] })); }, guide: showGuide, quiet: () => !!act || !!board.act || !!$('dialog[open]') || !!pop || !$('#busy').hidden || !$('#toast').hidden }); $('#welcome').addEventListener('close', () => setTimeout(() => bird.hello(), 1200));
 
 gallery();
 

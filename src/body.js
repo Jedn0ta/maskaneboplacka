@@ -1,6 +1,6 @@
 // Brnění a těla: torzo, ramena, paže, předloktí, ruka, pás, stehno, koleno, holeň. Míry v mm na postavu s hrudníkem 100 cm,
 // y = 0 je spodek torza. Kreslí se pravá strana, levá je zrcadlo.
-import { Half, mirrored } from './lowpoly.js';
+import { Half, mirrored } from './lowpoly.js'; import { muscles, pads } from './muscle.js';
 const { sin, cos, PI, abs, sign, max, min, hypot } = Math, rad = PI / 180, lerp = (a, b, t) => a + (b - a) * t, hill = (x, c, w) => { const t = abs(x - c) / w; return t >= 1 ? 0 : (1 - t * t) ** 2; };
 
 // --- torzo --------------------------------------------------------------------
@@ -41,10 +41,17 @@ export function torso(id = 'hero', s = {}, cut = '') {
   const R = 'abcdefghijk'; for (let j = 0; j + 1 < R.length; j++) for (let c = 0; c < 8; c++) f.push([R[j] + c, R[j] + (c + 1), R[j + 1] + (c + 1), R[j + 1] + c]); for (const [a, b] of [['k', 'l'], ['l', 'm']]) for (const c of [0, 1, 2, 5, 6, 7]) f.push([a + c, a + (c + 1), b + (c + 1), b + c]); f.push(['m1', 'm2', 's2', 's1'], ['m2', 'm3', 's3', 's2'], ['s1', 's2', 'm6', 'm7'], ['s2', 's3', 'm5', 'm6'], ['k3', 'k4', 'l3'], ['k4', 'k5', 'l5']);
   // vnější strana: obcházení proti směru hodin při pohledu zvenku
   let h = new Half(p, f); for (const [l, q] of SEAMS[V.bust ? 'zena' : V.box ? 'pancir' : V.plate ? 'plat' : m > 0.35 && !V.soft ? 'svaly' : 'hladke']) h.seam(l, q);
+  // svaly: místo pravidelné mřížky polštáře podle anatomie, s drží stejné míry a průramek
+  if (m > 0.35 && !V.soft && !V.box && !V.plate && !V.bust) {
+    const Y = [...ROWS.map((r) => r.slice(1)), [474, 158, 82, 104]], row = (y) => { let i = 0; while (i < Y.length - 2 && Y[i + 1][0] < y) i++; const a = Y[i], b = Y[i + 1], t = max(0, min(1, (y - a[0]) / (b[0] - a[0]))); return [1, 2, 3].map((d) => lerp(a[d], b[d], t)); }, e = 0.84;
+    const surf = (side, u, y, o) => { const [w, fr, bk] = row(y), k = band(y), W = w * k * (y > 300 ? lerp(1, sh, (y - 300) / 130) : 1), D = (side > 0 ? fr : bk) * k * (V.deep || 1), sn = min(1, u) ** (1 / e), cs = Math.sqrt(max(0, 1 - sn * sn)) ** e, x = W * min(1, u), z = side * D * cs, l = hypot(x / W / W, z / D / D) || 1, b = belly * (side > 0 ? 70 * hill(y, 118, 190) * cs : 8 * hill(y, 110, 180)); return [x + (o + b) * x / W / W / l, y * tall, z + (o + b) * z / D / D / l]; };
+    const own = {}; for (const k of ['m0', 'm1', 'm2', 'm3', 's1', 's2', 's3', 'm5', 'm6', 'm7', 'm8']) own[k] = p[k]; own.k4 = Object.assign(surf(1, 1, 380, 8 * m), { q: ['f', 1, 380, 8] }); own.l3 = Object.assign(surf(1, 0.9, 432, 6 * m), { q: ['f', 0.9, 432, 6] }); own.l5 = Object.assign(surf(-1, 0.88, 432, 8 * m), { q: ['b', 0.88, 432, 8] }); for (const [k, q] of [['m5', ['b', 0.78, 478, 0]], ['m6', ['b', 0.5, 486, 0]], ['m7', ['b', 0.28, 492, 0]], ['m8', ['b', 0, 488, 0]]]) own[k].q = q;
+    const G = muscles(surf, own, m, cut), g = new Half(G.p, G.f, G.e); g.grid = h; return g;
+  }
   if (cut === 'hrud') h = h.only((q) => !q.some((k) => 'abcdef'.includes(k[0]))); if (cut === 'bricho') h = h.only((q) => q.every((k) => 'abcdefghi'.includes(k[0]))); if (cut === 'predek') h = h.only((q) => q.every((k) => k[0] === 's' || +k[1] <= 4)); return h;
 }
 // vnitřní obvod torza v řadě, mm
-export const girth = (h, r) => { let s = 0; for (let c = 0; c < 8; c++) { const a = h.p[r + c], b = h.p[r + (c + 1)]; if (a && b) s += hypot(a[0] - b[0], a[2] - b[2]); } return 2 * s; };
+export const girth = (g, r) => { const h = g.grid || g; let s = 0; for (let c = 0; c < 8; c++) { const a = h.p[r + c], b = h.p[r + (c + 1)]; if (a && b) s += hypot(a[0] - b[0], a[2] - b[2]); } return 2 * s; };
 const PLAIN = (() => { let s = 0, a = null; for (let i = 0; i <= 60; i++) { const t = i * 3 * rad, c = cos(t), b = [182 * sin(t) ** 0.84, (c > 0 ? 133 : 122) * sign(c) * abs(c) ** 0.84]; if (a) s += hypot(b[0] - a[0], b[1] - a[1]); a = b; } return 2 * s; })(); export { PLAIN };
 
 // obvod uvnitř, podle kterého se určí měřítko: bez svalů a břicha, ty jdou ven od těla
@@ -68,6 +75,10 @@ export const LIMB = {
 };
 export function limb(k, id, s = {}) {
   const L = LIMB[k], S = (q) => max(-1, min(1, s[q] || 0)), r = 1 + 0.35 * S('obvod'), len = 1 + 0.3 * S('delka'), m = id === 'sval' ? 1 + 0.8 * S('tvar') : id === 'ostny' ? 0.5 : 0, box = id === 'plat' ? 1 + 0.6 * S('tvar') : 0, mid = L.A.map((x, d) => (x + L.B[d]) / 2), [A, B] = [L.A, L.B].map((q) => q.map((x, d) => mid[d] + (x - mid[d]) * len + (d === 0 ? (r - 1) * 40 : 0)));
+  if (id === 'sval') { // osa končetiny a osy napříč, poloměr podle řad
+    const u = B.map((x, d) => x - A[d]), L0 = hypot(...u), ax = u.map((x) => x / L0), o0 = [ax[1], -ax[0], 0], lo = hypot(...o0), O = o0.map((x) => x / lo * (o0[0] < 0 ? -1 : 1)), fr = [0, 1, 2].map((d) => (d === 2 ? 1 : 0) - ax[d] * ax[2]), lf = hypot(...fr), F = fr.map((x) => x / lf), rad0 = (t) => { let i = 0; while (i < L.rows.length - 2 && L.rows[i + 1][0] < t) i++; const [a, b] = [L.rows[i], L.rows[i + 1]]; return lerp(a[1], b[1], (t - a[0]) / (b[0] - a[0])) * r; };
+    const G = pads(k, (a, t, h) => { const q = rad0(t) + h, c = cos(a * rad) * q, n = sin(a * rad) * q; return [0, 1, 2].map((d) => A[d] + u[d] * t + F[d] * c + O[d] * n); }, m); return [pair(new Half(G.p, G.f, G.e), k)];
+  }
   const rel = (t, a) => { const c = abs(cos(2 * a * rad)), x = a > 180 ? a - 360 : a; return m * L.bulge(t, a) + box * (9 * (1 - c) + 9 * hill(x, 0, 50) + (t < 0.05 ? 10 : 0) + (t > 0.95 ? 4 : 0)); };
   const h = tube(A, B, L.rows.map(([t, q]) => [t, q * r]), rel, { lines: (g, all, ring) => { if (id === 'sval') g.seam(-1, all(6)).seam(-1, all(2)).seam(0, (k === 'stehno' ? [all(0), all(4)] : k === 'holen' ? [all(4)] : [all(1), all(7)]).join(', ')).seam(1, [all(0), all(4)].join(', ')).seam(2, [all(1), all(3), all(5), all(7), ring(2)].join(', ')); else if (id === 'plat') g.seam(-1, all(6)).seam(0, [all(1), all(7)].join(', ')).seam(1, all(0)).seam(1, ring(1)).seam(2, [all(3), all(5)].join(', ')); else seams4(g, all, ring); } });
   const out = [pair(h, k)]; if (id === 'ostny') { const u = B.map((x, d) => x - A[d]), L0 = hypot(...u), ax = u.map((x) => x / L0), ou = [ax[1], -ax[0], 0].map((x) => x * (ax[1] < 0 ? -1 : 1)); for (const [t, l] of [[0.2, 46], [0.48, 40], [0.74, 34]]) { const w = L.rows.findIndex((q) => q[0] >= t), [a, b] = [L.rows[w - 1], L.rows[w]], R = lerp(a[1], b[1], (t - a[0]) / (b[0] - a[0])) * r + rel(t, 90), at = (h, v, z) => [0, 1, 2].map((d) => A[d] + u[d] * t + ou[d] * h - ax[d] * v + (d === 2 ? z : 0)), p = { a: at(R * 0.78, 22, 11), b: at(R * 0.78, 22, -11), c: at(R * 0.78, -22, -11), d: at(R * 0.78, -22, 11), t: at(R + l, 30, 0) }; out.push(pair(new Half(p, [['a', 'd', 't'], ['d', 'c', 't'], ['c', 'b', 't'], ['b', 'a', 't']]).seam(-1, 'a t, c t').seam(0, 'b t, d t'), k)); } } return out;
@@ -75,12 +86,13 @@ export function limb(k, id, s = {}) {
 
 // --- ostatní kusy ---------------------------------------------------------------
 const patch = (N, M, at, seams) => { const p = {}, f = [], S = 'abcdefgh'; for (let j = 0; j <= N; j++) for (let i = 0; i <= M; i++) p[S[j] + i] = at(j / N, i / M, j, i); for (let j = 0; j < N; j++) for (let i = 0; i < M; i++) f.push([S[j] + i, S[j + 1] + i, S[j + 1] + (i + 1), S[j] + (i + 1)]); const h = new Half(p, f); seams(h, (i) => Array.from({ length: N + 1 }, (_, j) => S[j] + i).join(' '), (j) => Array.from({ length: M + 1 }, (_, i) => S[j] + i).join(' ')); return h; };
-export const SHOULDER = { kulate: 'Kulatá', lamely: 'Z lamel', spicate: 'Špičatá', hranate: 'Hranatá' };
+export const SHOULDER = { kulate: 'Kulatá', sval: 'Svalnatá', lamely: 'Z lamel', spicate: 'Špičatá', hranate: 'Hranatá' };
 export function shoulder(id, s = {}) {
   const S = (q) => max(-1, min(1, s[q] || 0)), R = 92 * (1 + 0.3 * S('obvod')), C = [222, 428, -6], lift = 26 * S('tvar'), len = 1 + 0.3 * S('delka');
   // plát přes rameno: j jde od krku ven a dolů, i zepředu dozadu
   const dome = (r, a0, a1, N, M, wide, shape = () => 0, sm) => patch(N, M, (t, u, j, i) => { const a = lerp(a0, a1, t) * rad, b = lerp(wide, -wide, u) * rad, q = r + shape(t, u, j, i); return [C[0] + q * cos(a) * cos(b) ** 0.6, C[1] + q * sin(a) * cos(b) ** 0.6 + lift * t * (id === 'spicate' ? 1 : 0.3), C[2] + q * 1.06 * sin(b)]; }, sm);
   const base = (h, col, row) => h.seam(-1, row(2)).seam(0, [col(1), col(3)].join(', ')).seam(1, col(2)).seam(2, row(1));
+  if (id === 'sval') { const q = 1 + 0.6 * S('tvar'), G = pads('ramena', (x, t, h) => { const a = lerp(122, -44 * len, t) * rad, b = -66 * x * rad, d = R * 0.94 + h; return [C[0] + d * cos(a) * cos(b) ** 0.6, C[1] + d * sin(a) * cos(b) ** 0.6, C[2] + d * 1.04 * sin(b)]; }, q); return [pair(new Half(G.p, G.f, G.e), 'ramena')]; }
   if (id === 'lamely') return [[R, 118, 52], [R + 9, 60, 14], [R + 18, 22, -26 * len]].map(([r, a, b]) => pair(dome(r, a, b, 2, 4, 62, () => 0, (h, col, row) => h.seam(0, col(2)).seam(1, [col(1), col(3)].join(', ')).seam(2, row(1))), 'ramena'));
   if (id === 'spicate') return [pair(dome(R, 120, -28 * len, 4, 4, 64, (t, u) => 60 * hill(t, 0.62, 0.36) * hill(u, 0.5, 0.36), (h, col, row) => h.seam(-1, col(2)).seam(0, row(2)).seam(0, [col(1), col(3)].join(', ')).seam(1, row(3)).seam(2, row(1))), 'ramena')];
   if (id === 'hranate') return [pair(dome(R * 1.04, 118, -38 * len, 4, 4, 62, (t, u, j, i) => (j === 2 && (i === 1 || i === 3) ? 24 : j === 2 ? 12 : 0) + (j === 4 ? 6 : 0), (h, col, row) => h.seam(-1, row(2)).seam(0, [col(1), col(3)].join(', ')).seam(1, row(1)).seam(2, [row(3), col(2)].join(', '))), 'ramena')];
@@ -113,8 +125,8 @@ export const someBody = (o) => Object.keys(BODY).some((k) => k !== 'cast' && o.v
 export function buildBody(o) {
   const v = o.v, s = o.s || {}, L = [], T = torso(v.torzo || 'hero', s.torzo, ''); if (v.torzo) { const h = torso(v.torzo, s.torzo, v.cast); L.push({ ...h.mesh(), part: 'torzo' }); }
   // ramena a paže se odsunou podle šířky torza, bez něj jsou blíž u sebe
-  const dx = v.torzo ? (T.p.k4[0] - 193) * 0.9 : -110, dy = T.p.s3[1] - 496, mv = (A, x, y) => A.map((m) => ({ ...m, P: m.P.map((q, i) => (i % 3 === 0 ? q + sign(q) * x : i % 3 === 1 ? q + y : q)) }));
-  if (v.ramena) L.push(...mv(shoulder(v.ramena, s.ramena), dx, dy)); for (const k of ['paze', 'predlokti']) if (v[k]) L.push(...mv(limb(k, v[k], s[k]), dx, dy * 0.6)); if (v.ruka) L.push(...mv(hand(v.ruka, s.ruka), dx, 0)); if (v.pas) L.push(...belt(v.pas, s.pas, T)); for (const k of ['stehno', 'holen']) if (v[k]) L.push(...limb(k, v[k], s[k])); if (v.koleno) L.push(...knee(v.koleno, s.koleno));
+  const G = T.grid || T, dx = v.torzo ? (G.p.k4[0] - 193) * 0.9 : -110, dy = G.p.s3[1] - 496, mv = (A, x, y) => A.map((m) => ({ ...m, P: m.P.map((q, i) => (i % 3 === 0 ? q + sign(q) * x : i % 3 === 1 ? q + y : q)) }));
+  if (v.ramena) L.push(...mv(shoulder(v.ramena, s.ramena), dx, dy)); for (const k of ['paze', 'predlokti']) if (v[k]) L.push(...mv(limb(k, v[k], s[k]), dx, dy * 0.6)); if (v.ruka) L.push(...mv(hand(v.ruka, s.ruka), dx, 0)); if (v.pas) L.push(...belt(v.pas, s.pas, G)); for (const k of ['stehno', 'holen']) if (v[k]) L.push(...limb(k, v[k], s[k])); if (v.koleno) L.push(...knee(v.koleno, s.koleno));
   return L;
 }
 // vnitřní obvody hotových kusů v mm (model 1:1 na hrudník 100 cm), pro nápovědu u posuvníků

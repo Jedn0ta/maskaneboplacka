@@ -7,15 +7,15 @@ const keep = () => { try { localStorage.setItem(LS, JSON.stringify(mem)); } catc
 // o: { host, logo, tips(): [{ k, t, a: [popisek, akce] }], quiet(): nemluvit, guide() }
 export function advice(o) {
   const e = document.createElement('div'); e.id = 'bird'; e.innerHTML = `<button class="bb" title="Další rada. Pěnkavu můžeš přetáhnout." aria-label="Další rada">${BIRD}</button><div class="bs" role="status" hidden><button class="bx" aria-label="Zavřít">×</button><p></p><div class="br"></div></div>`; o.host.append(e);
-  const bb = e.querySelector('.bb'), bs = e.querySelector('.bs'), p = bs.querySelector('p'), br = bs.querySelector('.br'), seen = new Map(); let hide = 0, tick = 0, n = 0, clicks = [], fn = null;
+  const bb = e.querySelector('.bb'), bs = e.querySelector('.bs'), p = bs.querySelector('p'), br = bs.querySelector('.br'), seen = new Map(), past = []; let hide = 0, tick = 0, n = 0, at = -1, clicks = [], fn = null;
   const spot = () => { const W = o.host.clientWidth, H = o.host.clientHeight; if (!W) return; const q = mem.pos || { x: 46 / W, y: (H - (W < 560 ? 138 : 86)) / H }, x = Math.max(34, Math.min(W - 34, q.x * W)), y = Math.max(40, Math.min(H - 34, q.y * H)); e.style.left = x + 'px'; e.style.top = y + 'px'; e.classList.toggle('flip', x > W / 2); e.classList.toggle('low', y < 190); };
   const shut = () => { clearTimeout(hide); bs.hidden = true; }, say = (tip, stay = false) => {
-    if (!mem.on || !tip) return; clearTimeout(hide); p.replaceChildren(); const b = document.createElement('b'); b.textContent = 'Pěnkava radí: '; p.append(b, tip.t); br.replaceChildren(); fn = tip.a?.[1]; const add = (t, c, f) => { const x = document.createElement('button'); x.textContent = t; x.className = c; x.addEventListener('click', (ev) => { ev.stopPropagation(); f(); }); br.append(x); };
-    if (tip.a) add(tip.a[0], 'go', () => { shut(); tip.a[1](); }); if (!tip.plain) add('Další rada', '', next); add('Návod', '', () => { shut(); o.guide(tip.g); }); bs.hidden = false; spot(); bb.classList.remove('hop'); void bb.offsetWidth; bb.classList.add('hop'); hide = setTimeout(shut, stay ? 30000 : 16000);
+    if (!mem.on || !tip) return; clearTimeout(hide); p.replaceChildren(); const b = document.createElement('b'); b.textContent = 'Pěnkava radí: '; p.append(b, tip.t); br.replaceChildren(); fn = tip.a?.[1]; const add = (t, c, f, label) => { const x = document.createElement('button'); if (label) { x.innerHTML = t; x.title = label; x.setAttribute('aria-label', label); } else x.textContent = t; x.className = c; x.addEventListener('click', (ev) => { ev.stopPropagation(); f(); }); br.append(x); };
+    if (tip.a) add(tip.a[0], 'go', () => { shut(); tip.a[1](); }); if (at > 0 && !tip.plain) add('<svg viewBox="0 0 24 24"><path d="M14.500 6l-6 6 6 6"/></svg>', 'pv', prev, 'Předchozí rada'); add('Další rada', '', next); add('Návod', '', () => { shut(); o.guide(tip.g); }); bs.hidden = false; spot(); bb.classList.remove('hop'); void bb.offsetWidth; bb.classList.add('hop'); hide = setTimeout(shut, stay ? 30000 : 16000);
   };
-  // nejdřív to, co je potřeba opravit, pak rady, které ještě nezazněly
-  const pick = () => { const L = o.tips(); if (!L.length) return null; const s = [...L].map((t, i) => [t, (seen.get(t.k) || 0) * 100 + i]).sort((a, b) => a[1] - b[1])[0][0]; seen.set(s.k, ++n + (s.hot ? 0 : 0)); return s; };
-  const next = () => say(pick(), true), again = () => { clearTimeout(tick); if (!mem.on) return; tick = setTimeout(() => { if (bs.hidden && !document.hidden && !o.quiet()) say(pick()); again(); }, 50000 + Math.random() * 30000); };
+  // nejdřív to, co je potřeba opravit, pak k tomu, co je zrovna otevřené, pak obecné; nic se neopakuje, dokud nezazní všechno
+  const pick = () => { const last = past.at(-1)?.k, L = [...o.tips(), ...(o.more?.() || [])].filter((t, i, A) => A.findIndex((q) => q.k === t.k) === i), M = L.length > 1 ? L.filter((t) => t.k !== last) : L; if (!M.length) return null; const s = M.map((t, i) => [t, (seen.get(t.k) || 0) * 1000 + i]).sort((a, b) => a[1] - b[1])[0][0]; seen.set(s.k, ++n); past.push(s); if (past.length > 40) past.shift(); at = past.length - 1; return s; };
+  const next = () => (at >= 0 && at < past.length - 1 ? say(past[++at], true) : say(pick(), true)), prev = () => { if (at > 0) say(past[--at], true); }, again = () => { clearTimeout(tick); if (!mem.on) return; tick = setTimeout(() => { if (bs.hidden && !document.hidden && !o.quiet()) say(pick()); again(); }, 50000 + Math.random() * 30000); };
   const set = (on, loud) => { mem.on = on; keep(); e.hidden = !on; o.logo.classList.toggle('out', on); o.logo.title = on ? 'Pěnkava radí na ploše. Klepnutím ji zavoláš zpátky sem a rady vypneš.' : 'Klepnutím pustíš pěnkavu na plochu, bude radit.'; o.logo.setAttribute('aria-pressed', String(on)); if (on) { spot(); if (loud) say({ t: 'Jsem tady. Klepni na mě, když budeš chtít poradit. Vypneš mě klepnutím na logo v rohu.', plain: true }, true); again(); } else { shut(); clearTimeout(tick); } };
   o.logo.addEventListener('click', () => set(!mem.on, true)); bs.querySelector('.bx').addEventListener('click', shut);
   bb.addEventListener('pointerdown', (d) => { d.stopPropagation(); if (d.button) return; bb.setPointerCapture(d.pointerId); const x0 = d.clientX, y0 = d.clientY, r = e.getBoundingClientRect(), H = o.host.getBoundingClientRect(); let on = false; const mv = (m) => { if (!on && Math.hypot(m.clientX - x0, m.clientY - y0) < 6) return; on = true; mem.pos = { x: (r.left + m.clientX - x0 - H.left) / H.width, y: (r.top + m.clientY - y0 - H.top) / H.height }; spot(); }, up = () => { bb.removeEventListener('pointermove', mv); bb.removeEventListener('pointerup', up); bb.removeEventListener('pointercancel', up); if (on) return keep(); const t = performance.now(); clicks = [...clicks.filter((c) => t - c < 900), t]; if (clicks.length > 2) { clicks = []; say({ t: 'Hledáš pomoc? V návodu je postup od modelu až po slepení.', plain: true }, true); } else next(); }; bb.addEventListener('pointermove', mv); bb.addEventListener('pointerup', up); bb.addEventListener('pointercancel', up); });
@@ -23,6 +23,26 @@ export function advice(o) {
   new ResizeObserver(spot).observe(o.host); set(mem.on, false);
   return { say, next, toggle: () => set(!mem.on, true), get on() { return mem.on; }, hello() { if (mem.on && !mem.intro) { mem.intro = true; keep(); say({ t: 'Budu sledovat, co děláš, a občas poradím. Další radu dostaneš, když na mě klepneš.', plain: true }, true); } else if (mem.on) setTimeout(() => { if (bs.hidden && !o.quiet()) say(pick()); }, 2500); } };
 }
+
+// Obecné rady: [klíč, text, akce [popisek, id], kapitola návodu, kde platí (prázdný projekt, model, podložka)]
+export const MORE = [
+  ['g-hotove', 'Nechceš začínat od nuly? V úvodním okně je přes sto hotových předloh. Každou jde dál měnit ve skládačce.', ['Hotové předlohy', 'welcome'], 'start', 'e'],
+  ['g-sklad', 'Ve skládačce poskládáš obličej z částí: obočí, nos, ústa, uši, rohy. Tlačítko Náhodná ti ukáže, co všechno jde.', ['Otevřít skládačku', 'maker'], 'skladacka', 'e'],
+  ['g-nahrat', 'Vlastní model nahraj jako OBJ, STL nebo GLB. Může být z Blenderu, z 3D skenu nebo stažený.', ['Nahrát model', 'open'], 'start', 'e'],
+  ['g-filmy', 'Nevíš, jak na úkosy nebo lepení? V Ukázkách to je krok za krokem.', ['Ukázky', 'films'], 'start', 'emp'],
+  ['g-maskot', 'Velká hlava pandy nebo lišky se skládá stejně jako maska. Spodní otvor vyjde tak, aby se jím protáhla tvoje hlava.', ['Skládačka', 'maker'], 'maskot', 'e'],
+  ['g-pena', 'Na masku se hodí pěna 5 mm, na detaily 2 mm, na brnění a velké hlavy 10 mm. Střih se podle tloušťky přepočítá.', ['Tloušťka pěny', 'win:velikost'], 'ohyb', 'mp'],
+  ['g-nuz', 'Na řezání stačí odlamovací nůž. Čepel lámej často, ostrá se od pěny nezasekává.', null, 'rez', 'emp'],
+  ['g-dilu', 'Víc dílů drží tvar líp, míň dílů je rychleji slepených. Zkus přepnout Kolik dílů a porovnej.', ['Rozdělení na díly', 'win:svy'], 'vzory', 'm'],
+  ['g-lepene', 'Přepínač Slepené z pěny ukáže, jak to dopadne doopravdy. Kde se tvar liší, pomůže další spoj.', ['Ukázat po slepení', 'glued'], 'ohyb', 'm'],
+  ['g-vyber', 'Klepni na díl v seznamu vpravo. Rozsvítí se oranžově na modelu i na podložce.', ['Seznam dílů', 'win:dily'], 'podlozka', 'mp'],
+  ['g-vedle', 'Model a podložku můžeš mít vedle sebe. Hned vidíš, který kus papíru patří kam.', ['Vedle sebe', 'split'], 'podlozka', 'mp'],
+  ['g-znacky', 'Krátké čárky přes spoj jsou body, které se při lepení potkají. Černá čárka na hraně ukazuje, kam přijde spoj dvou sousedů.', null, 'lepeni', 'mp'],
+  ['g-barva', 'Před malováním pěnu zapečeť, třeba tekutou gumou nebo několika nátěry lepidla. Barva pak nepraská a nesaje se.', null, 'lepeni', 'mp'],
+  ['g-noseni', 'Aby maska neklouzala, přilep dovnitř gumu a na čelo a spánky pásky měkké pěny.', null, 'noseni', 'mp'],
+  ['g-zpet', 'Zkoušej bez obav. Každý krok vrátíš Zpět, zkratkou Ctrl+Z.', null, 'model', 'mp'],
+  ['g-tisk', 'Při tisku zvol měřítko 100 % a změř čtverec na první straně. Má mít přesně 5 cm.', ['Tisk 1:1', 'pdf'], 'tisk', 'p'],
+];
 
 export const GUIDE = [
   ['start', 'Od modelu ke střihu', ['Nahraj model OBJ, STL nebo GLB, vyber hotovou masku, nebo si ji slož ve skládačce.', 'Střih se navrhne sám podle tvaru. Vybereš, kolik má mít dílů, a u hotových masek i vzor.', 'V panelu Velikost nastav rozměry nebo obvod hlavy a tloušťku pěny.', 'Spoje uprav nástrojem Spoj: klik na hranu spoj přidá nebo odebere.', 'Nastavení je vpravo v pěti záložkách: Díly, Rozdělení, Tvar, Velikost a Tisk. Záložku jde tlačítkem v rohu odepnout do okna a tažením levého kraje ji rozšíříš.', 'Přepni na Podložku, zkontroluj díly a vytiskni.'], 'Chceš díly větší nebo menší? Posuň Počet dílů, návrh se hned přepočítá.'],
