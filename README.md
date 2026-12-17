@@ -103,6 +103,8 @@ npm run build
 
 Použité knihovny: three.js, three-mesh-bvh, meshoptimizer (MIT), písma Figtree a Sora (SIL Open Font License).
 
-## Maska+
+## Faceshape
 
-Lidský obličej v `src/plus-data.js` vychází z modelu MakeHuman (soubory modelu a tvarů jsou pod CC0 1.0). Aplikace obsahuje jen vybrané body hlavy a jejich posuny, žádný kód MakeHuman v ní není. Data se připravují skripty v `nastroje/maska-plus`.
+Lidský obličej v `src/plus-data.js` vychází z modelu MakeHuman (soubory modelu a tvarů jsou pod CC0 1.0). Aplikace obsahuje jen vybrané body hlavy a jejich posuny, žádný kód MakeHuman v ní není. Data se připravují skripty v `nastroje/faceshape`.
+
+Pásy tváře a lomy mezi nimi dělá `src/relief.js` (hotové masky a skládačka) a `FOLDS` v `src/plus.js` (Faceshape). Jména dílů přiděluje `src/names.js` podle toho, kde díl na masce leží.

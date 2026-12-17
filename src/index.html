@@ -102,7 +102,7 @@
   </aside>
 </div>
 <aside id="maker" aria-label="Skládačka" hidden></aside>
-<section id="plusroom" aria-label="Maska+" hidden></section>
+<section id="plusroom" aria-label="Faceshape" hidden></section>
 <div id="three"><svg id="ink" aria-hidden="true"><polygon id="lassoP"/><line id="sliceL"/><rect id="boxR"/></svg><div id="labels"></div><div id="marks"></div></div>
 <div id="plackaV"><canvas id="paperview" aria-label="Rozvržení dílů na listy"></canvas><p id="plackaMsg"></p></div>
 <input type="file" id="file" accept=".obj,.stl,.glb,.gltf,.penkava,.placka" hidden><input type="file" id="file2" accept=".obj,.stl,.glb,.gltf" hidden>
@@ -111,7 +111,7 @@
   <h2>Pěnkava</h2><p class="wsub">Pěnové studio. Z tvaru udělá střih z EVA pěny.</p>
   <nav class="wgo" aria-label="Začít">
     <button class="go1" data-act="blank"><span data-ic="cube"></span><span><b>Nový projekt</b><small>Prázdné studio, tvar si vložíš</small></span></button>
-    <button data-act="plus"><span data-ic="tvar"></span><span><b>Maska+</b><small>Chytíš obličej a táhneš</small></span></button>
+    <button data-act="plus"><span data-ic="tvar"></span><span><b>Faceshape</b><small>Chytíš obličej a táhneš</small></span></button>
     <button data-act="maker"><span data-ic="mask"></span><span><b>Skládačka</b><small>Maska, maskot, brnění</small></span></button>
     <button data-act="open"><span data-ic="up"></span><span><b>Otevřít soubor</b><small>3D model nebo projekt</small></span></button>
     <button data-act="films"><span data-ic="film"></span><span><b>Ukázky</b><small>Jak se to dělá</small></span></button>
@@ -125,7 +125,7 @@
 <dialog class="dlg" id="films"><div class="wh"><span data-ic="film"></span><b>Ukázky</b><button class="wbt" data-close title="Zavřít"></button></div><div class="films" id="filmb"></div></dialog>
 <dialog class="dlg" id="guide"><div class="wh"><span data-ic="info"></span><b>Návod</b><button class="wbt" data-close title="Zavřít"></button></div><div class="guide" id="guideb"></div></dialog>
 <dialog class="dlg" id="keys"><div class="wh"><span data-ic="kbd"></span><b>Klávesové zkratky</b><button class="wbt" data-close title="Zavřít"></button></div><div class="dlgb" id="keysb"></div></dialog>
-<dialog class="dlg" id="aboutd"><div class="wh"><span data-ic="info"></span><b>O aplikaci</b><button class="wbt" data-close title="Zavřít"></button></div><div class="dlgb"><p><b>Pěnkava <span id="ver"></span></b>, <a href="https://onoseto.com" target="_blank" rel="noopener">ONOSETO</a>.</p><p>Aplikace je zatím ve vývoji a může se měnit. Projekt si ukládej do souboru přes Projekt a Uložit projekt, stránka si ho sama nepamatuje. Než začneš řezat pěnu, slep si díly nejdřív z papíru.</p><p>Z 3D modelu udělá střih na masku, helmu, roh nebo jiný díl z EVA pěny. Značky na spojích jsou asi po 45 mm a při lepení se musí potkat. Údaj +3 mm znamená, že je hrana o tolik delší a má se k sousední vmáčknout.</p><p class="note">Knihovny three.js, three-mesh-bvh a meshoptimizer (MIT), písma Figtree a Sora (SIL Open Font License). Hlava pro Masku+ vychází z modelu MakeHuman (CC0).</p></div></dialog>
+<dialog class="dlg" id="aboutd"><div class="wh"><span data-ic="info"></span><b>O aplikaci</b><button class="wbt" data-close title="Zavřít"></button></div><div class="dlgb"><p><b>Pěnkava <span id="ver"></span></b>, <a href="https://onoseto.com" target="_blank" rel="noopener">ONOSETO</a>.</p><p>Aplikace je zatím ve vývoji a může se měnit. Projekt si ukládej do souboru přes Projekt a Uložit projekt, stránka si ho sama nepamatuje. Než začneš řezat pěnu, slep si díly nejdřív z papíru.</p><p>Z 3D modelu udělá střih na masku, helmu, roh nebo jiný díl z EVA pěny. Značky na spojích jsou asi po 45 mm a při lepení se musí potkat. Údaj +3 mm znamená, že je hrana o tolik delší a má se k sousední vmáčknout.</p><p class="note">Knihovny three.js, three-mesh-bvh a meshoptimizer (MIT), písma Figtree a Sora (SIL Open Font License). Hlava pro Faceshape vychází z modelu MakeHuman (CC0).</p></div></dialog>
 <script type="application/json" id="thumbs">/*THUMBS*/</script>
 <script type="text/plain" id="wk">/*WORKER*/</script>
 <div id="crash" hidden><b>Pěnkava se nenačetla</b><p id="crashp"></p><button type="button" onclick="location.reload()">Načíst znovu</button></div>

@@ -34,7 +34,8 @@ export function cover(h, how) {
 }
 // Hříva, kápě nebo rouška už z okraje vyrůstá: s temenem by se na jedné hraně potkaly tři pláty. Oddělí se jako samostatný kus, který se na hranu přilepí.
 let refs = null; function apart(h, F) {
-  refs ||= [human(), beast()].map((r) => new Set(r.f.map((f) => f.join(' ')))); const R = refs[h.p.r0 ? 1 : 0], id = (a, b) => (a < b ? a + ' ' + b : b + ' ' + a), edges = (f) => f.map((a, i) => id(a, f[(i + 1) % f.length])), E = new Map(); for (const f of h.f) for (const e of edges(f)) (E.get(e) || E.set(e, []).get(e)).push(f);
-  const out = new Set(), Q = []; for (const f of F) for (const e of edges(f)) { const L = E.get(e) || []; if (L.length > 1) for (const q of L) if (!R.has(q.join(' ')) && !out.has(q)) { out.add(q); Q.push(q); } } while (Q.length) for (const e of edges(Q.pop())) for (const q of E.get(e)) if (!R.has(q.join(' ')) && !out.has(q)) { out.add(q); Q.push(q); }
+  refs ||= [human(), beast()].map((r) => new Set(r.f.map((f) => f.join(' ')))); const R = refs[h.p.r0 ? 1 : 0], base = (f) => R.has(f.join(' ')) || (f.some((k) => /^c[123]$/.test(k)) && f.every((k) => 'kcgvw'.includes(k[0]))), // pásy tváře patří k obličeji
+    id = (a, b) => (a < b ? a + ' ' + b : b + ' ' + a), edges = (f) => f.map((a, i) => id(a, f[(i + 1) % f.length])), E = new Map(); for (const f of h.f) for (const e of edges(f)) (E.get(e) || E.set(e, []).get(e)).push(f);
+  const out = new Set(), Q = []; for (const f of F) for (const e of edges(f)) { const L = E.get(e) || []; if (L.length > 1) for (const q of L) if (!base(q) && !out.has(q)) { out.add(q); Q.push(q); } } while (Q.length) for (const e of edges(Q.pop())) for (const q of E.get(e)) if (!base(q) && !out.has(q)) { out.add(q); Q.push(q); }
   h.flange = null; if (!out.size || out.size > h.f.length / 2) return; const p = {}; for (const f of out) for (const k of f) p[k] = h.p[k].slice(); h.f = h.f.filter((f) => !out.has(f)); h.flange = new Half(p, [...out], h.e.slice());
 }

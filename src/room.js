@@ -1,4 +1,4 @@
-// Pracovní prostor Maska+: obličej se tvaruje přímo na modelu. Vlevo nástroje, dole výrazy, vpravo jen to, co je zrovna vybrané.
+// Pracovní prostor Faceshape: obličej se tvaruje přímo na modelu. Vlevo nástroje, dole výrazy, vpravo jen to, co je zrovna vybrané.
 import { PLUS, MOODS, plusDice } from './plus.js'; import { EXTRA, EXTRA_S, build } from './maker.js'; import { picture, COVERS } from './making.js'; import { icon } from './icons.js';
 
 const fresh = { id: '', size: 0, up: 0, side: 0, tilt: 0 }, LEVELS = [['-1', 'Málo'], ['0', 'Středně'], ['1', 'Hodně'], ['2', 'Nejvíc']];
@@ -8,7 +8,7 @@ const out = (x) => (x ? (x > 0 ? '+' : '−') + Math.abs(Math.round(100 * x)) : 
 // o: { root, brush: { kinds, get, set }, level(), say, apply(spec, how), done(ok) }
 export function room(o) {
   let spec = null, at = typeof innerWidth === 'number' && innerWidth <= 820 ? 'vyraz' : 'nos', job = 0; const cache = new Map(), $ = (q) => o.root.querySelector(q), TOOLS = [['part', 'Tahat', 'hand2', '', 'Chyť nos, bradu, obočí nebo tvář a táhni. Obličej jde za tebou.'], ...o.brush.kinds];
-  o.root.innerHTML = `<header class="rmh"><b>Maska<i>+</i></b><span class="rmhint"></span><button class="rmb" data-rm="dice">${icon('dice')}<span>Náhodný obličej</span></button><button class="rmb" data-act="undo" title="Vrátit (Ctrl+Z)">${icon('undo')}<span>Vrátit</span></button><button class="rmb" data-act="redo" title="Znovu (Ctrl+Y)">${icon('redo')}<span>Znovu</span></button><button class="rmb ok" data-rm="ok">Hotovo</button></header>
+  o.root.innerHTML = `<header class="rmh"><b>Faceshape</b><span class="rmhint"></span><button class="rmb" data-rm="dice">${icon('dice')}<span>Náhodný obličej</span></button><button class="rmb" data-act="undo" title="Vrátit (Ctrl+Z)">${icon('undo')}<span>Vrátit</span></button><button class="rmb" data-act="redo" title="Znovu (Ctrl+Y)">${icon('redo')}<span>Znovu</span></button><button class="rmb ok" data-rm="ok">Hotovo</button></header>
 <nav class="rmt" aria-label="Nástroje">${TOOLS.map(([k, t, i]) => `<button data-tool="${k}">${icon(i)}<span>${t}</span></button>`).join('')}</nav><div class="rmo"></div>
 <div class="rme"><div class="rmf" role="group" aria-label="Výraz">${Object.entries(MOODS).map(([k, [t]]) => `<button data-mood="${k}"><canvas width="150" height="150"></canvas><small>${t}</small></button>`).join('')}</div><div class="rms" data-part="vyraz"></div></div>
 <aside class="rmp"><div class="rmc"></div><div class="rmd"></div></aside>`;

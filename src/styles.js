@@ -9,10 +9,10 @@ const H = {
   zebra: [[-1, 't1 f1 b1 c1 s0 s1 w1 w2 m1 q1 d1 h1 j1, t3 f3 b4 k3 p3 h3 j3, eo b4, ei s0'], [0, 't2 f2 b2 c2 u2, l1 k2 p2 h2 j2, b0 b1 b2 b3 b4, n2 w1'], [1, 'f2 b3 c3 eo, c1 u1, l2 k1 p1 mc d1, n3 w2'], [2, 'f0 f1 f2 f3, s1 k1 k2 k3 k4, w2 p1 p2 p3 p4, h0 h1 h2 h3 h4, m0 m1 mc q1 q0']],
 };
 const Z = {
-  '': [[2, 'c1 c2, f0 f1 f2 f3, l1 k1 g1, eo k2, v1 w1, r1 a1, u1 b2, t1 t2, f1 b2, k1 k2 k3']],
-  pasy: [[-1, 'b1 b2 b3 b4, r0 b1, a0 ei, eo b4, v0 k1 k2 k3, r1 a1 v1 w1'], [0, 'f0 f1 f2 f3, n0 n1 v2 w2, l2 v0, eo k2, b0 b1 a0 v0 w0'], [1, 't2 f2 b3, r0 a0 v0, k1 g1, u1 b2, n1 n3 n4'], [2, 't1 f1 b1, k2 g2, l1 k1, v0 v1 v2, w3 w2 w1 w0 g1 g2 g3, a0 a1 n1']],
-  lamely: [[-1, 'f0 f1 f2 f3, b0 b1 b2 b3 b4, r0 a0 ei, eo b4, v0 k1 k2 k3, a0 a1 n1 n3 n4'], [0, 'r1 a1 v1 w1, ei v0 w0, w3 w2 w1 w0 g1 g2 g3, n0 n1'], [1, 't2 f2 b3, v0 v1 v2 w2, k2 g2'], [2, 't1 f1 b1, l1 k1 g1, eo k2']],
-  zebra: [[-1, 't1 f1 b1 a0 a1 n1 n3 n4, t2 f2 b2 u2, l1 k1 g1, a0 ei, eo b4'], [0, 'f2 b3 eo k2 g2, ei v0 w0, b1 b2 b3 b4'], [1, 'n0 n1, b1 u1, l2 v0, v0 v1 v2 w2, f3 b4'], [2, 'f0 f1 f2 f3, v0 k1 k2 k3, r1 a1 v1 w1, w3 w2 w1 w0 g1 g2 g3']],
+  '': [[2, 'c1 c2, f0 f1 f2 f3, l1 k1 c1 g1, eo k2, v1 w1, r1 a1, u1 b2, t1 t2, f1 b2, k1 k2 k3']],
+  pasy: [[-1, 'b1 b2 b3 b4, r0 b1, a0 ei, eo b4, v0 k1 k2 k3, r1 a1 v1 w1'], [0, 'f0 f1 f2 f3, n0 n1 v2 w2, l2 v0, eo k2, b0 b1 a0 v0 w0'], [1, 't2 f2 b3, r0 a0 v0, k1 c1 g1, u1 b2, n1 n3 n4'], [2, 't1 f1 b1, k2 c2 g2, l1 k1, v0 v1 v2, w3 w2 w1 w0 g1 g2 g3, a0 a1 n1']],
+  lamely: [[-1, 'f0 f1 f2 f3, b0 b1 b2 b3 b4, r0 a0 ei, eo b4, v0 k1 k2 k3, a0 a1 n1 n3 n4'], [0, 'r1 a1 v1 w1, ei v0 w0, w3 w2 w1 w0 g1 g2 g3, n0 n1'], [1, 't2 f2 b3, v0 v1 v2 w2, k2 c2 g2'], [2, 't1 f1 b1, l1 k1 c1 g1, eo k2']],
+  zebra: [[-1, 't1 f1 b1 a0 a1 n1 n3 n4, t2 f2 b2 u2, l1 k1 c1 g1, a0 ei, eo b4'], [0, 'f2 b3 eo k2 c2 g2, ei v0 w0, b1 b2 b3 b4'], [1, 'n0 n1, b1 u1, l2 v0, v0 v1 v2 w2, f3 b4'], [2, 'f0 f1 f2 f3, v0 k1 k2 k3, r1 a1 v1 w1, w3 w2 w1 w0 g1 g2 g3']],
 };
 const sub = (a, b) => a.map((x, i) => x - b[i]), unit = (a) => { const l = Math.hypot(...a) || 1; return a.map((x) => x / l); };
 // h: půlka s pojmenovanými body. Spoje přidaných částí (zobák, obruba, dírky, zadní část hlavy) zůstanou.

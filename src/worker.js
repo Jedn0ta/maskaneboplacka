@@ -6,7 +6,7 @@ import { seatLines } from './seat.js';
 import { drawPiece } from './pattern.js';
 import { pack } from './pack.js';
 import { assign, bounds, shaped, twins } from './place.js';
-import { PAPER, sheet, cover, guide, pdf, svg } from './out.js';
+import { PAPER, sheet, cover, where, guide, pdf, svg } from './out.js';
 
 let last = null; const name = (n) => 'A' + (n + 1);
 async function run(d) {
@@ -19,7 +19,7 @@ async function run(d) {
     reshape(res, as.D); const nm = (i) => names[num[i]] || name(num[i]), ct = (i) => counts.get(rep.get(num[i])) || 1, only = new Set(solo.map((p) => p.id));
     for (const p of ok) for (const a of [0, 1]) { const V = p.loops[0].map((e) => e.p[a]), w = V.reduce((x, y) => Math.max(x, y), -Infinity) - V.reduce((x, y) => Math.min(x, y), Infinity); if (!(w < 4500)) throw new Error(`Díl ${nm(p.id)} je delší než 4,5 metru, na listy se nerozloží. Zmenši ho nebo vrať poslední úpravu.`); }
     const rest = as.fixed ? as.left : solo, lay = pack(rest.map((q) => ({ id: q.id, P: res.pieces[q.id].loops[0].map((e) => e.p) })), W, H, 3, as.fixed && { ...as.fixed, place: as.fixed.place.map((q) => ({ ...q, P: res.pieces[q.id].loops[0].map((e) => e.p) })) });
-    const old = last && last.k === d.k && last.ek === ek && last.d.bevel === d.bevel && last.d.once === d.once ? last : null, an = new Map(lay.place.map((p) => [p.id, p.angle])), draw = new Map(ok.filter((p) => only.has(p.id)).map((p) => [p.id, old && old.an.get(p.id) === an.get(p.id) ? old.draw.get(p.id) : drawPiece(res, p, an.get(p.id), { foam: d.foam, bevel: d.bevel, name: nm, count: ct, seats: (i) => seat.get(i), rank: (i) => num[i], sym: !!d.sym })]));
+    const old = last && last.k === d.k && last.ek === ek && last.d.bevel === d.bevel && last.d.once === d.once ? last : null, an = new Map(lay.place.map((p) => [p.id, p.angle])), draw = new Map(ok.filter((p) => only.has(p.id)).map((p) => [p.id, old && old.an.get(p.id) === an.get(p.id) ? old.draw.get(p.id) : drawPiece(res, p, an.get(p.id), { foam: d.foam, bevel: d.bevel, name: nm, title: (i) => d.titles?.[num[i]]?.[ct(i) > 1 ? 1 : 0] || '', count: ct, seats: (i) => seat.get(i), rank: (i) => num[i], sym: !!d.sym })]));
     for (const q of lay.place) { const b = bounds(shaped(by.get(q.id), as.D.get(q.id)), q.angle); q.ox = q.x - b.x0; q.oy = q.y - b.y0; }
     last = { nm, ct, only, part: (i) => d.parts?.[num[i]] ?? 0, k: d.k, ek, an, m: { P: d.P, T: d.T }, res, num, lay, draw, d: { ...d, P: null, T: null, S: null, label: null, seats: (d.seats || []).length } };
     const uv = new Float32Array(2 * d.T.length); for (let i = 0; i < d.T.length; i++) { uv[2 * i] = res.U[2 * res.cv[i]]; uv[2 * i + 1] = res.U[2 * res.cv[i] + 1]; }
@@ -31,7 +31,7 @@ async function run(d) {
   const { lay, draw, d: o, num, nm, ct, only, part } = last;
   if (d.op === 'glue') { const s = o.scale, q = glue({ T: last.m.T, P: Float64Array.from(last.m.P, (x) => x * s) }, last.res, (c, i, t) => lom(c, i, t, o.bevel), { sym: o.sym && { axis: o.sym.axis, at: o.sym.at * s }, foam: o.foam, strap: !!d.strap }); return { P: q.P.map((x) => x / s), mean: q.mean, max: q.max, parts: q.parts.map((p) => [num[p.id], p.mean, p.max]) }; }
   if (d.op === 'svg') return svg(lay, draw, nm);
-  const sh = [cover(lay, draw, o.paper, { ...d.cover, sym: !!o.sym, bevel: o.bevel, seats: o.seats, dup: draw.size < last.res.pieces.filter((p) => p.loops.length).length }), guide(last.res, last.m, o.paper, { scale: o.scale, sym: o.sym, foam: o.foam, circ: d.cover.circ, chest: d.cover.chest, mascot: d.cover.mascot, neck: d.cover.neck, dims: d.cover.dims, hood: d.cover.hood, name: nm, count: ct, only: (i) => only.has(i), part, seats: o.seats, rank: (i) => num[i] })]; lay.groups.forEach((g, gi) => { for (let r = 0; r < g.rows; r++) for (let c = 0; c < g.cols; c++) sh.push(sheet(lay, draw, o.paper, gi, c, r)); });
+  const sh = [cover(lay, draw, o.paper, { ...d.cover, sym: !!o.sym, bevel: o.bevel, seats: o.seats, dup: draw.size < last.res.pieces.filter((p) => p.loops.length).length }), ...(d.cover.where?.length ? [where(o.paper, { imgs: d.cover.where, sym: !!o.sym })] : []), guide(last.res, last.m, o.paper, { scale: o.scale, sym: o.sym, foam: o.foam, circ: d.cover.circ, chest: d.cover.chest, mascot: d.cover.mascot, neck: d.cover.neck, dims: d.cover.dims, hood: d.cover.hood, name: nm, count: ct, only: (i) => only.has(i), part, seats: o.seats, rank: (i) => num[i] })]; lay.groups.forEach((g, gi) => { for (let r = 0; r < g.rows; r++) for (let c = 0; c < g.cols; c++) sh.push(sheet(lay, draw, o.paper, gi, c, r)); });
   return pdf(sh, d.cover.title);
 }
 self.onmessage = async (e) => { try { self.postMessage({ id: e.data.id, r: await run(e.data) }); } catch (x) { self.postMessage({ id: e.data.id, err: String(x?.message || x) }); } };

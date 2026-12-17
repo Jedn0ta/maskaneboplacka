@@ -120,13 +120,31 @@ export class View {
   focus(pts) { const b = new THREE.Box3(); for (const p of pts) b.expandByPoint(this.world(p)); this.fit(null, b, 1.8); }
   gizmo(mode, p) { if (!mode || !p) { this.tc.detach(); this.tc.enabled = false; return this.draw(); } this.piv.position.copy(this.world(p)); this.piv.rotation.set(0, 0, 0); this.piv.scale.set(1, 1, 1); this.piv.updateMatrixWorld(); this.tc.setMode(mode); this.tc.enabled = true; this.tc.attach(this.piv); this.draw(); }
 
-  shot(dir, w, h, tags) {
+  // Snímek do tisku. Čísla dílů stojí vedle modelu a čárkou ukazují na svůj díl; wide: i se jmény, po obou stranách
+  shot(dir, w, h, tags, wide = false, force = null) {
+    return this.posed(dir, w, h, wide ? 0.5 : 0.7, () => {
+      const c = document.createElement('canvas'); c.width = w; c.height = h; const x = c.getContext('2d'); x.drawImage(this.r.domElement, 0, 0); const R = wide ? 25 : 19, L = this.onto(tags, w, h, force), b = this.edges(w), mid = (b[0] + b[1]) / 2, cols = [[], []];
+      // vlevo a vpravo podle toho, kde díl je; plnější strana předá ty nejblíž středu
+      const most = Math.floor((h - 2 * R) / (2.25 * R)); for (const t of L) cols[t.X > mid + 0.02 * w ? 1 : 0].push(t); for (const a of [0, 1]) { const near = cols[a].sort((p, q) => Math.abs(p.X - mid) - Math.abs(q.X - mid)); while (near.length > most || near.length > cols[1 - a].length * 1.7 + 4) cols[1 - a].push(near.shift()); }
+      x.textBaseline = 'middle'; x.lineCap = 'round'; const put = [];
+      cols.forEach((C, a) => { C.sort((p, q) => p.Y - q.Y); const gap = Math.min(2.45 * R, (h - 2.6 * R) / Math.max(1, C.length - 1 || 1)), Y = C.map((t) => t.Y); for (let k = 0; k < 60; k++) for (let i = 0; i < Y.length; i++) { if (i && Y[i] - Y[i - 1] < gap) { const m = (Y[i] + Y[i - 1]) / 2; Y[i - 1] = m - gap / 2; Y[i] = m + gap / 2; } Y[i] = Math.max(1.3 * R, Math.min(h - 1.3 * R, Y[i])); } const X = a ? Math.min(w - (wide ? 420 : 1.5 * R), b[1] + 2.6 * R) : Math.max(wide ? 420 : 1.5 * R, b[0] - 2.6 * R); const r = Math.min(R, 0.47 * gap); C.forEach((t, i) => put.push({ ...t, x: X, y: Y[i], a, r })); });
+      for (const t of put) { for (const [s, lw] of [['#fff', 7], ['#12233a', 2.6]]) { x.strokeStyle = s; x.lineWidth = lw * (wide ? 1 : 0.8); x.beginPath(); x.moveTo(t.x + (t.a ? -t.r : t.r), t.y); x.lineTo(t.X, t.Y); x.stroke(); } x.beginPath(); x.arc(t.X, t.Y, R * 0.24, 0, 7); x.fillStyle = '#12233a'; x.fill(); x.strokeStyle = '#fff'; x.lineWidth = 2; x.stroke(); }
+      for (const t of put) { x.beginPath(); x.arc(t.x, t.y, t.r, 0, 7); x.fillStyle = '#12233a'; x.fill(); x.fillStyle = '#fff'; x.textAlign = 'center'; x.font = `600 ${t.r * (t.t.length > 2 ? 0.86 : 1.02)}px Figtree`; x.fillText(t.t, t.x, t.y + t.r * 0.06); if (wide && t.n) { x.fillStyle = '#12233a'; x.font = `500 ${t.r * 1.12}px Figtree`; x.textAlign = t.a ? 'left' : 'right'; x.fillText(t.n, t.x + (t.a ? 1.45 : -1.45) * t.r, t.y + t.r * 0.06, 375); } }
+      return { jpeg: Uint8Array.from(atob(c.toDataURL('image/jpeg', 0.9).split(',')[1]), (z) => z.charCodeAt(0)), pw: w, ph: h };
+    });
+  }
+  // které díly jsou z toho směru vidět
+  sees(dir, w, h, tags) { return this.posed(dir, w, h, 0.5, () => this.onto(tags, w, h).map((t) => t.k)); }
+  onto(tags, w, h, force) { return tags.filter((t) => this.visible(t.p, t.tw) || force?.has(t.k)).map((t) => { const q = this.world(t.p, t.tw).project(this.cam); return { ...t, X: (q.x + 1) / 2 * w, Y: (1 - q.y) / 2 * h }; }); }
+  edges(w) { const b = this.outline(); return [(b[0] + 1) / 2 * w, (b[2] + 1) / 2 * w]; }
+  // obrys modelu na obrazovce, od -1 do 1
+  outline() { const b = [Infinity, Infinity, -Infinity, -Infinity], v = new THREE.Vector3(); this.g.updateWorldMatrix(true, true); this.g.traverse((m) => { const a = m.isMesh && m.visible && m.geometry.attributes.position; if (!a) return; for (let i = 0; i < a.count; i += a.count > 20000 ? 3 : 1) { v.fromBufferAttribute(a, i).applyMatrix4(m.matrixWorld).project(this.cam); b[0] = Math.min(b[0], v.x); b[1] = Math.min(b[1], v.y); b[2] = Math.max(b[2], v.x); b[3] = Math.max(b[3], v.y); } }); return Number.isFinite(b[0]) ? b : [-0.5, -0.8, 0.5, 0.8]; }
+  posed(dir, w, h, part, job) {
     const keep = { p: this.cam.position.clone(), t: this.ctl.target.clone(), n: this.cam.near, f: this.cam.far, s: this.r.getPixelRatio() }, hide = [this.head, this.tc.getHelper(), ...Object.values(this.D).flat(), ...['wire', 'hard', 'esel', 'hover', 'axis'].flatMap((n) => this.L[n])].filter((x) => x?.visible); hide.forEach((x) => { x.visible = false; });
-    this.r.setPixelRatio(1); this.r.setSize(w, h, false); this.r.setClearColor('#ffffff', 1); this.cam.clearViewOffset(); this.cam.aspect = w / h; for (const [l] of Object.values(this.L)) { l.material.resolution.set(w, h); l.material.linewidth *= 2; } this.fit(dir); cancelAnimationFrame(this.q); this.q = 0; this.cam.updateMatrixWorld(true); this.r.render(this.s, this.cam);
-    const c = document.createElement('canvas'); c.width = w; c.height = h; const x = c.getContext('2d'); x.drawImage(this.r.domElement, 0, 0); const R = Math.round(w / 46), b = this.cv.getBoundingClientRect(); x.font = `600 ${R}px Figtree`; x.textAlign = 'center'; x.textBaseline = 'middle';
-    for (const t of tags) { if (!this.visible(t.p, t.tw)) continue; const q = this.world(t.p, t.tw).project(this.cam), X = (q.x + 1) / 2 * w, Y = (1 - q.y) / 2 * h; x.beginPath(); x.arc(X, Y, R * 1.05, 0, 7); x.fillStyle = '#12233a'; x.fill(); x.strokeStyle = '#fff'; x.lineWidth = R / 9; x.stroke(); x.fillStyle = '#fff'; x.fillText(t.t, X, Y + R * 0.06); } void b;
-    for (const [l] of Object.values(this.L)) l.material.linewidth /= 2; hide.forEach((z) => { z.visible = true; }); this.r.setClearColor(0, 0); this.r.setPixelRatio(keep.s); this.cam.position.copy(keep.p); this.ctl.target.copy(keep.t); this.cam.near = keep.n; this.cam.far = keep.f; this.ctl.update(); this.resize();
-    return { jpeg: Uint8Array.from(atob(c.toDataURL('image/jpeg', 0.9).split(',')[1]), (z) => z.charCodeAt(0)), pw: w, ph: h };
+    this.r.setPixelRatio(1); this.r.setSize(w, h, false); this.r.setClearColor('#ffffff', 1); this.cam.clearViewOffset(); this.cam.aspect = w / h; for (const [l] of Object.values(this.L)) { l.material.resolution.set(w, h); l.material.linewidth *= 2; } this.fit(dir); cancelAnimationFrame(this.q); this.q = 0; this.cam.updateMatrixWorld(true);
+    { const b = this.outline(), k = Math.min(1.9 / Math.max(0.01, b[3] - b[1]), 2 * part / Math.max(0.01, b[2] - b[0])); this.cam.setViewOffset(w, h, w / 2 * (1 - 1 / k) + (b[0] + b[2]) / 4 * w, h / 2 * (1 - 1 / k) - (b[1] + b[3]) / 4 * h, w / k, h / k); } this.r.render(this.s, this.cam);
+    const out = job(); this.cam.clearViewOffset();
+    for (const [l] of Object.values(this.L)) l.material.linewidth /= 2; hide.forEach((z) => { z.visible = true; }); this.r.setClearColor(0, 0); this.r.setPixelRatio(keep.s); this.cam.position.copy(keep.p); this.ctl.target.copy(keep.t); this.cam.near = keep.n; this.cam.far = keep.f; this.ctl.update(); this.resize(); return out;
   }
   setHead(h) { if (!h) { if (this.head) this.head.visible = false; return; } if (!this.head) { this.head = new THREE.Mesh(headGeometry(), new THREE.MeshStandardMaterial({ color: '#e2c9b2', roughness: 0.9, transparent: true, opacity: 0.8 })); this.s.add(this.head); } this.head.visible = true; this.head.scale.setScalar(h.circ / 570); this.head.position.set(h.x, h.y, h.z).add(this.g.position); }
 }

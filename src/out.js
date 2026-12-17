@@ -45,7 +45,14 @@ export function cover(lay, draw, pap, o) {
   return { body: q, head: [], clip: null, imgs, w: PAPER[paper].w, h: PAPER[paper].h };
 }
 
-// Druhý list: kam který díl patří a v jakém měřítku tisknout pro jinou velikost
+// List s velkými pohledy: kde na masce který díl je a jak se jmenuje
+export function where(pap, o) {
+  const { w, h } = PAPER[FRONT(pap)], m = 12, q = [], T = (t, x, y, s = 3.4, a = {}) => q.push(text(t, x, y, s, { align: 0, ...a })), n = o.imgs.length, gap = 5, top = 34, W = w - 2 * m, ih = Math.min((h - top - 12 - gap * (n - 1)) / n, W * o.imgs[0].ph / o.imgs[0].pw), iw = ih * o.imgs[0].pw / o.imgs[0].ph;
+  T('Kde je který díl', m, 18, 7); T(o.sym ? 'Čísla jsou shora dolů a od středu ke straně. Druhá půlka je stejná, jen zrcadlově.' : 'Čísla jsou shora dolů a od středu ke straně.', m, 26, 3.4, { f: '#444' });
+  return { body: q, head: [], clip: null, w, h, imgs: o.imgs.map((im, i) => ({ ...im, x: m + (W - iw) / 2, y: top + i * (ih + gap), w: iw, h: ih })) };
+}
+
+// Přehled skládání: kam který díl patří a v jakém měřítku tisknout pro jinou velikost
 export function guide(res, mesh, pap, o) {
   const { w, h } = PAPER[FRONT(pap)], m = 12, q = [], T = (t, x, y, s = 3.4, a = {}) => q.push(text(t, x, y, s, { align: 0, ...a })); let y = 18;
   T('Jak k sobě díly patří', m, y, 7); y += 8; T(o.sym ? 'Bílé díly jsou popsané, šedé jsou jejich zrcadlové kopie. Šipky spojují hrany, které se lepí k sobě.' : 'Díly vedle sebe. Které hrany se lepí k sobě, říkají čísla sousedů přímo na dílech.', m, y, 3.4, { f: '#444' }); y += 8; if (o.seats) { T('Každé písmeno je samostatný kus. Slep ho zvlášť a nakonec ho přilep na vyšrafované místo se stejným písmenem.', m, y - 2, 3.2, { f: '#444' }); y += 5; }
