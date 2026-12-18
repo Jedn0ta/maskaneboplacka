@@ -147,7 +147,7 @@ export function dressed(k, { cover: c = 0, style = '' } = {}) {
   const L = k === 'moai' && style ? MASKS[k].raw() : MASKS[k].make(); if (!dressable(k)) return rolled(k, L.map((m) => (m.half ? finer(m.half.copy()).mesh(!MASKS[k].half) : m))); const h = L[0].half.copy(); if (c) { h.back = null; cover(h, c); } restyle(h, style); return rolled(k, [h.mesh(), ...(h.flange ? [h.flange.mesh()] : []), ...L.slice(1).map((m) => (h.lift > 1 && m.foot?.at[1] > 62 ? { ...m, P: m.P.map((x, i) => (i % 3 === 1 ? x + h.lift * 0.9 : x)) } : m))]);
 }
 // maska s ohrnutým rtem: ostré ohyby se tvarují teplem, nerozřezávají se
-const rolled = (k, L) => { if (MASKS[k].roll && L[0]) L[0] = { ...L[0], roll: true }; return L; };
+const rolled = (k, L) => { if ((MASKS[k].roll || MASKS[k].sparse) && L[0]) L[0] = { ...L[0], roll: !!MASKS[k].roll, sparse: !!MASKS[k].sparse }; return L; };
 // obruba brýlí kolem očí
 function ring(h) { const c = [0, 1, 2].map((d) => EYES.reduce((s, k) => s + h.p[k][d], 0) / 6); for (const k of EYES) h.p['g' + k] = h.p[k].map((x, d) => (d === 2 ? c[2] + (x - c[2]) * 0.55 + (k[0] === 'u' ? 8 : 14) : c[d] + (x - c[d]) * 0.93)); for (const k of ['b1', 'b2', 'b3', 'c1', 'c2', 'c3', 'n0']) if (h.p[k]) { const q = h.p[k], g = EYES.map((e) => h.p['g' + e]).reduce((a, b) => (Math.hypot(b[0] - q[0], b[1] - q[1]) < Math.hypot(a[0] - q[0], a[1] - q[1]) ? b : a)), d = Math.hypot(g[0] - q[0], g[1] - q[1]); if (d < 22 && q[2] < g[2] + 4) h.p[k] = [q[0], q[1], q[2] + (g[2] + 4 - q[2]) * (1 - d / 22)]; } /* obočí nad brýlemi vystoupí, ať obruba nevrazí do čela */; EYES.forEach((k, i) => h.f.push([k, EYES[(i + 1) % 6], 'g' + EYES[(i + 1) % 6], 'g' + k])); h.seam(-1, 'ei u1 u2 eo l1 l2 ei, ei gei').seam(0, 'eo geo'); }
 

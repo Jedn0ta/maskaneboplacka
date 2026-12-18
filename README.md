@@ -54,6 +54,7 @@ Studio má dvě pracovní plochy a přepíná se mezi nimi nahoře. **Model** je
 - Povrch modelu je vnější strana pěny. Ohnutá pěna drží délku uprostřed tloušťky, proto se kulaté díly o něco zmenší (dá se vypnout).
 - Úkos vychází z úhlu mezi díly, směr u hrany se průměruje asi přes dvojnásobek tloušťky pěny. Úhly pod 19° se řežou kolmo.
 - Hrana hotové masky ohnutá víc než do pravého úhlu (asi 96°) se z pěny nepřehne, proto se z ní stane spoj. Konec takového spoje se dovede po nejostřejších hranách k jinému spoji nebo k okraji, aby nezůstal zářez uprostřed dílu. Kdyby díl po rozložení lezl sám přes sebe, nový spoj u něj se vrátí. Masky s ohrnutým rtem (žába, klaun) si ohyby nechávají, rty se tvarují teplem.
+- Počet dílů jako u ručně kreslených střihů masek: u masek (ne u maskotů a těl) se velký zakřivený díl rozpůlí, dokud nemá pod 20 cm² modelu na střední složitost (14,5 cm² na Hodně, 10,5 cm² na Nejvíc). Rovné díly se nedělí. Lebka má tak na střední složitost 19 dílů na půlku, oni 34, obličej 22. Dýňová hlava si nechává své pruhy.
 - Díly, které podle kontroly ohybu tvar neudrží, se dají jedním klepnutím rozpůlit dalším spojem (Rozříznout tyto díly). U hotového návrhu z galerie a u skládačky se to stane samo jednou po první kontrole; když nový spoj slepení nezlepší, vrátí se původní střih.
 - Malý doplněk, jehož patka dosedá jen zčásti, se posune po povrchu tam, kde dosedne celá. Posun se vezme, jen když kus nezmění plochu ani se nezaboří do jiného kusu.
 

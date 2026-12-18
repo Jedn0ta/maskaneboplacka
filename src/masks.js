@@ -2,7 +2,7 @@
 import { Half, pts, faces, mirrored, rings, horn, ear, bead, bowl, joined, smoothed } from './lowpoly.js';
 import { key, unkey, makeMesh, edgeMap, faceData, pieces, keepFaces, orient, dropDangling, dropCrumbs, components } from './mesh.js';
 import { seatParts, slide, clash } from './attach.js'; import { relax } from './relax.js';
-import { tidy } from './auto.js'; import { layFlat } from './flat.js';
+import { tidy } from './auto.js'; import { splitPieces } from './split.js'; import { layFlat } from './flat.js';
 import { halve, derive } from './cage.js'; import { fair } from './fair.js'; import { relief } from './relief.js';
 
 const { PI } = Math;
@@ -109,7 +109,7 @@ export const MASKS = {
   vranilebka: { t: 'Ptačí lebka', g: 2, make: () => [roundEyes(BIRD(), 35, 8, 18).by('n0 0 4 50, n1 -1 4 48, n2 0 16 72, n3 -1 14 66, n4 0 22 62, v1 -2 2 14, v2 -2 8 44, w1 -2 6 14, w2 -2 14 44, w3 0 18 46, r1 0 4 14, a1 -2 4 14').set('k3 86 -20 0, g2 60 -54 24, g3 78 -44 0').drop('w0 g1 x1, g1 g2 x1').mesh()] },
   krampus: { t: 'Krampus', g: 2, make: () => [OPEN(human()).set('b0 0 28 92, b1 15 28 100, b2 42 46 90, b3 68 48 54, c1 12 16 82, c2 38 27 76, c3 62 20 50, n2 0 -26 120, n1 0 2 100, w1 20 -20 86, ei 15 4 72, u1 28 13 70, u2 44 17 62, eo 58 12 46, l1 44 0 60, l2 28 -4 68, k1 34 -10 86, k2 56 -2 70, m0 0 -42 90, m1 14 -40 86, mc 40 -50 66, q0 0 -76 84, q1 18 -72 78, d0 0 -86 82, d1 24 -82 70, p1 30 -32 76, p2 50 -46 50, h0 0 -104 86, h1 16 -102 78, h2 38 -92 44, j0 0 -176 66, j1 16 -134 54, j2 38 -122 24, j3 54 -104 -2').mesh(), two(horn([[34, 80, 30, 19], [48, 122, 22, 17], [66, 164, -4, 14], [80, 198, -42, 9], [84, 214, -82]], { n: 5 })), rings([[[0, -70, 72], [12, -72, 66], [-12, -72, 66]], [[0, -84, 104], [13, -88, 98], [-13, -88, 98]], [[0, -116, 116], [11, -118, 108], [-11, -118, 108]]], [0, -146, 108]), two(ear(['a 70 36 18, b 76 18 24, c 74 -6 14, d 76 16 0'], [120, 34, 0]))] },
 
-  dynohlav: { t: 'Dýňová hlava', g: 2, kind: 'helmet', make: () => { const A = [0, 12, 25, 38, 52, 70, 88, 108, 128, 154, 180], h = bowl([[90, 0, 0], [101, 34, 34], [96, 64, 64], [70, 98, 98], [32, 116, 116], [2, 120, 120], [-26, 118, 118], [-52, 108, 108], [-84, 78, 78], [-98, 52, 52]], A).map((x, y, z, k) => { const q = k === 'a0' || 'j'.includes(k[0]) ? 1 : +k.slice(1) % 2 ? 0.9 : 1.03; return [x * q, y, z * q]; });
+  dynohlav: { t: 'Dýňová hlava', g: 2, kind: 'helmet', sparse: true, make: () => { const A = [0, 12, 25, 38, 52, 70, 88, 108, 128, 154, 180], h = bowl([[90, 0, 0], [101, 34, 34], [96, 64, 64], [70, 98, 98], [32, 116, 116], [2, 120, 120], [-26, 118, 118], [-52, 108, 108], [-84, 78, 78], [-98, 52, 52]], A).map((x, y, z, k) => { const q = k === 'a0' || 'j'.includes(k[0]) ? 1 : +k.slice(1) % 2 ? 0.9 : 1.03; return [x * q, y, z * q]; });
     // oči, nos a zubatá pusa jsou vyříznuté do žeber
     h.drop('d1 d2 e2 e1, d2 d3 e3 e2, e0 e1 f1 f0, g0 g1 h1 h0, g1 g2 h2 h1, g2 g3 h3 h2, g3 g4 h4 h3').add('d1 d2 e1, d2 d3 e3, e0 e1 f1').by('e1 3 6 0, e3 0 14 0, d2 4 -2 0, f1 -6 -2 0, f0 0 -2 0'); const Y = { g0: -32, g1: -42, g2: -28, g3: -38, g4: -18, h0: -62, h1: -58, h2: -46, h3: -50, h4: -28 }; for (const k in Y) h.p[k][1] = Y[k]; h.p.h4 = h.p.h4.map((x, d) => (d === 1 ? x : x * 1.06));
     for (const i of [1, 3, 5, 7, 9]) h.seam(-1, 'a0 ' + [...'bcdefghij'].map((c) => c + i).join(' ')); for (const i of [2, 4, 6, 8]) h.seam(0, 'a0 ' + [...'bcdefghij'].map((c) => c + i).join(' ')); h.seam(1, 'e3 e4 e5 e6 e7 e8 e9 e10'); return [h.mesh(), horn([[0, 84, 0, 20], [0, 112, 2, 15], [4, 134, 10, 12], [12, 148, 26, 10], [13, 149, 28]], { n: 6, up: [1, 0, 0] })]; } },
@@ -175,13 +175,13 @@ export function bite(h, m) {
   return { ...m, P };
 }
 for (const k in MASKS) { const m = MASKS[k]; m.raw = m.make; if (['pig', 'elephant', 'shark', 'jelenlebka', 'vranilebka'].includes(k)) m.make = () => { const L = m.raw(); if (L[0].half) L[0] = relief(L[0].half).mesh(!m.half); return L; }; else if (k !== 'skull') m.make = () => { const L = m.raw(); if (L[0].half) { const h = lips(nares(relief(calm(L[0].half)))); L[0] = h.mesh(!m.half); for (let i = 1; i < L.length; i++) L[i] = bite(h, L[i]); } return L; }; }
-for (const k in MASKS) { const m = MASKS[k], f = m.make; if (m.roll) m.make = () => { const L = f(); L[0] = { ...L[0], roll: true }; return L; }; }
+for (const k in MASKS) { const m = MASKS[k], f = m.make; if (m.roll || m.sparse) m.make = () => { const L = f(); L[0] = { ...L[0], roll: !!m.roll, sparse: !!m.sparse }; return L; }; }
 
 // Hotový tvar s oblými plochami a ostrými spoji: { P, T } hustý povrch, cage kostra se spoji
 // k: klíč masky, nebo rovnou seznam kusů ze skládačky
 // deg: od jakého úhlu je hrana ostrá i bez spoje
 export function maskMesh(k, level = 0, deg = MASKS[k]?.c || 50) {
-  const R = Array.isArray(k) ? k : MASKS[k].make(), L = R.map((m) => smoothed(m, { deg, level })), D = joined(L), cage = { P: [], T: [], S: [], H: [] }; for (const { cage: c } of L) { const o = cage.P.length / 3; for (const x of c.P) cage.P.push(x); for (const v of c.T) cage.T.push(v + o); for (const q of ['S', 'H']) for (const [a, b] of c[q]) cage[q].push([a + o, b + o]); } return { P: D.P, T: D.T, cage, apart: !!k.apart, roll: !!R[0]?.roll };
+  const R = Array.isArray(k) ? k : MASKS[k].make(), L = R.map((m) => smoothed(m, { deg, level })), D = joined(L), cage = { P: [], T: [], S: [], H: [] }; for (const { cage: c } of L) { const o = cage.P.length / 3; for (const x of c.P) cage.P.push(x); for (const v of c.T) cage.T.push(v + o); for (const q of ['S', 'H']) for (const [a, b] of c[q]) cage[q].push([a + o, b + o]); } return { P: D.P, T: D.T, cage, apart: !!k.apart, roll: !!R[0]?.roll, dense: !k.apart && !R[0]?.sparse && !R.some((m) => m.part) ? level : null };
 }
 
 // Usazení kusů; kus s visící patkou se zkusí posunout tam, kde dosedá celý
@@ -191,10 +191,22 @@ function settled(c, apart) {
   const area = (m) => { let a = 0; for (let i = 0; i < m.T.length; i += 3) { const v = [0, 1, 2].map((j) => [0, 1, 2].map((d) => m.P[3 * m.T[i + j] + d])), u = v[1].map((x, d) => x - v[0][d]), w = v[2].map((x, d) => x - v[0][d]); a += Math.hypot(u[1] * w[2] - u[2] * w[1], u[2] * w[0] - u[0] * w[2], u[0] * w[1] - u[1] * w[0]) / 2; } return a; }, a0 = area(q), n0 = components(makeMesh(q.P, q.T)).count;
   const x0 = clash(q); for (const f of [0.5, 1, 1.5]) { const r = seatParts(z.build(f), 0.22, true, apart).src, h = slide(c, r, true); if (h < h0 - 0.5 && components(makeMesh(r.P, r.T)).count === n0 && Math.abs(area(r) - a0) < 0.03 * a0 && clash(r) <= x0) { h0 = h; best = r; } } return best;
 }
+// Počet dílů jako u ručně kreslených střihů masek: velký zakřivený díl se rozpůlí, dokud není menší než mez podle složitosti.
+// Rovné díly se nedělí, nic by to nepřineslo. Platí jen pro masky, ne pro maskoty a těla.
+const DENSE = { 0: 2000, 1: 1450, 2: 1050 };
+function denser(r, sym, level) {
+  const lim = DENSE[level]; if (!lim || globalThis.process?.env?.NODENSE) return r; const { N, A } = faceData(r), tried = new Set();
+  for (let it = 0; it < 40; it++) { const { id, info } = pieces(r), first = []; id.forEach((x, f) => { if (first[x] === undefined) first[x] = f; }); let best = null;
+    for (const p of info) { if (p.area <= lim || tried.has(first[p.id])) continue; // jak moc je díl prohnutý: rozptyl normál vážený plochou
+      const q = [0, 0, 0]; let a = 0; id.forEach((x, f) => { if (x === p.id) { for (let d = 0; d < 3; d++) q[d] += A[f] * N[3 * f + d]; a += A[f]; } }); const flat = Math.hypot(...q) / (a || 1); if (flat > 0.996) continue; if (!best || p.area > best.area) best = p; }
+    if (!best) break; tried.add(first[best.id]); const kept = [], g = keepFaces({ ...r, S: new Set(), sel: r.sel || new Uint8Array(r.T.length / 3) }, (f) => id[f] === best.id && kept.push(f) > 0), back = []; g.map.forEach((x, v) => { if (x >= 0) back[x] = v; });
+    let more = false; for (const k of splitPieces(g, 2)) { const [x, y] = unkey(k), q = key(back[x], back[y]); if (!r.S.has(q)) { r.S.add(q); more = true; } } }
+  return r;
+}
 // Hrana ohnutá víc než do pravého úhlu se z pěny nepřehne: stane se z ní spoj (roll: maska s ohrnutým rtem, ten se tvaruje teplem)
-function crease(r, sym, lim = -0.09) {
-  if (globalThis.process?.env?.NOCREASE) return r; const old = new Set(r.S), E = edgeMap(r), { N, A } = faceData(r), A0 = A.reduce((x, y) => x + y, 0), dot = (L) => N[3 * L[0]] * N[3 * L[1]] + N[3 * L[0] + 1] * N[3 * L[1] + 1] + N[3 * L[0] + 2] * N[3 * L[1] + 2], add = [];
-  for (const [k, L] of E) if (L.length === 2 && !r.S.has(k) && dot(L) < lim) add.push(k); if (!add.length) return r;
+function crease(r, sym, level = null, sharp = true, lim = -0.09) {
+  const old = new Set(r.S); denser(r, sym, level); if (globalThis.process?.env?.NOCREASE) sharp = false; const E = edgeMap(r), { N, A } = faceData(r), A0 = A.reduce((x, y) => x + y, 0), dot = (L) => N[3 * L[0]] * N[3 * L[1]] + N[3 * L[0] + 1] * N[3 * L[1] + 1] + N[3 * L[0] + 2] * N[3 * L[1] + 2], add = [];
+  if (sharp) for (const [k, L] of E) if (L.length === 2 && !r.S.has(k) && dot(L) < lim) add.push(k); if (!add.length && r.S.size === old.size) return r;
   // spoj nesmí skončit uprostřed dílu: konec se dovede nejkratší cestou po nejostřejších hranách k jinému spoji nebo k okraji
   const nb = new Map(), deg = new Map(), edge = new Set(), link = (a, b, k) => { if (!nb.has(a)) nb.set(a, []); nb.get(a).push([b, k]); };
   for (const [k, L] of E) { const [a, b] = unkey(k); link(a, b, k); link(b, a, k); if (L.length === 1) edge.add(a).add(b); }
@@ -206,13 +218,13 @@ function crease(r, sym, lim = -0.09) {
     if (hit < 0 || D.get(hit) > 60) continue; for (let v = hit; v !== v0; v = from.get(v)[0]) S.add(from.get(v)[1]); count(); }
   r.S = S; dropDangling(r);
   // nový spoj nesmí udělat díl, který by se při rozložení překřížil, ani drobeček: spoje u takového dílu se vrátí
-  const ed = [...E.keys()].reduce((a, k) => { const [x, y] = unkey(k); return a + Math.hypot(r.P[3 * x] - r.P[3 * y], r.P[3 * x + 1] - r.P[3 * y + 1], r.P[3 * x + 2] - r.P[3 * y + 2]); }, 0) / E.size, fresh = new Set(add.length ? [...r.S].filter((k) => !old.has(k)) : []), crossing = (S) => { const { id } = pieces({ ...r, S }), want = new Set(), kept = []; for (const k of fresh) for (const f of E.get(k)) want.add(id[f]); const w0 = new Set(want); for (const k of S) { const L = E.get(k); if (L?.length === 2 && w0.has(id[L[0]]) !== w0.has(id[L[1]])) { want.add(id[L[0]]); want.add(id[L[1]]); } } const sub = keepFaces({ ...r, S, sel: r.sel || new Uint8Array(r.T.length / 3) }, (f) => want.has(id[f]) && kept.push(f) > 0); let a = 0; for (const f of kept) a += A[f];
+  const ed = [...E.keys()].reduce((a, k) => { const [x, y] = unkey(k); return a + Math.hypot(r.P[3 * x] - r.P[3 * y], r.P[3 * x + 1] - r.P[3 * y + 1], r.P[3 * x + 2] - r.P[3 * y + 2]); }, 0) / E.size, fresh = new Set([...r.S].filter((k) => !old.has(k))), crossing = (S) => { const { id } = pieces({ ...r, S }), want = new Set(), kept = []; for (const k of fresh) for (const f of E.get(k)) want.add(id[f]); const w0 = new Set(want); for (const k of S) { const L = E.get(k); if (L?.length === 2 && w0.has(id[L[0]]) !== w0.has(id[L[1]])) { want.add(id[L[0]]); want.add(id[L[1]]); } } const sub = keepFaces({ ...r, S, sel: r.sel || new Uint8Array(r.T.length / 3) }, (f) => want.has(id[f]) && kept.push(f) > 0); let a = 0; for (const f of kept) a += A[f];
     const g = derive({ ...sub, sharp: 55 }, 0.72, Math.max(300, 5000 * a / A0)); fair(g.mesh, { amount: 0.3, cage: sub.P.length / 3, edge: ed, sym }); const L = layFlat(g.mesh, { scale: 1.14, foam: 5, bend: true, sym }), F = new Set(); for (const p of L.pieces) if (!p.loops.length || p.cross || p.problem || p.area < 150) L.pid.forEach((q, f) => { if (q === p.id) F.add(kept[g.par[f]]); }); return F; };
-  let was = null; for (let it = 0; it < 4 && fresh.size; it++) { const F = crossing(r.S), near = [...fresh].filter((k) => E.get(k).some((f) => F.has(f))); if (near.length && !was) was = crossing(old); const bad = near.filter((k) => E.get(k).some((f) => F.has(f) && !was.has(f))); if (!bad.length) break; for (const k of bad) { r.S.delete(k); fresh.delete(k); } dropDangling(r); }
+  for (let it = 0; it < 4 && fresh.size; it++) { const F = crossing(r.S), bad = [...fresh].filter((k) => E.get(k).some((f) => F.has(f))); if (!bad.length) break; for (const k of bad) { r.S.delete(k); fresh.delete(k); } dropDangling(r); }
   return r;
 }
 // Kostra hotové masky připravená pro aplikaci: kusy usazené na sebe, jen pravá půlka
 export function maskCage(d, sym) {
   const set = (L) => new Set(L.map(([a, b]) => key(a, b))), c = { ...makeMesh(d.cage.P, d.cage.T), S: set(d.cage.S), H: set(d.cage.H) }, q = settled(c, d.apart), m = dropCrumbs(orient({ ...makeMesh(q.P, q.T), S: new Set(q.S), H: new Set(q.H) }), 0.0004);
-  const c2 = sym ? halve(m, sym) : m; const E = edgeMap(c2), S = new Set([...c2.S].filter((k) => E.get(k)?.length !== 1)); const r = dropDangling({ ...c2, S: tidy({ ...c2, S: new Set() }, S, 0.0012) }); r.P = relax(r, sym).P; return d.roll ? r : crease(r, sym);
+  const c2 = sym ? halve(m, sym) : m; const E = edgeMap(c2), S = new Set([...c2.S].filter((k) => E.get(k)?.length !== 1)); const r = dropDangling({ ...c2, S: tidy({ ...c2, S: new Set() }, S, 0.0012) }); r.P = relax(r, sym).P; return crease(r, sym, d.dense, !d.roll);
 }
