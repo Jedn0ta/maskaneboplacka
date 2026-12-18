@@ -28,7 +28,7 @@ export function cover(lay, draw, pap, o) {
   T(o.title, m, y, 8); y += 9; T(`${o.size}, pěna ${o.foam} mm, ${o.count}`, m, y, 3.6, { f: '#444' }); y += 8;
   const iw = (w - 2 * m - 6) / 2, ih = iw * 0.82; o.images.forEach((im, i) => imgs.push({ ...im, x: m + i * (iw + 6), y, w: iw, h: ih })); y += ih + 9;
   q.push(rect(m, y, 50, 50, { s: '#000', w: 0.3 })); T('50 mm', m + 25, y + 21, 5, { align: 0.5 }); T('Přeměř pravítkem.', m + 25, y + 29, 3, { align: 0.5 });
-  const x = m + 58; let z = y + 3; for (const t of ['Tiskni ve skutečné velikosti (100 %), ne „přizpůsobit stránce“.', 'Když čtverec neměří 50 mm, nastav v tisku správné měřítko.', 'Díl polož na pěnu popisem nahoru. Popsaná strana bude vně.', o.sym ? 'Každý díl vyřízni dvakrát, podruhé s papírem otočeným popisem dolů.' : o.dup ? 'U stejných dílů je napsané, kolikrát je vyříznout. Ostatní jednou.' : 'Každý díl vyřízni jednou.', 'Značky na sousedních hranách se musí při lepení potkat.', 'Nejdřív si díly zkus slepit z papíru.']) { T(t, x, z, 3.5); z += 6.6; }
+  const x = m + 58; let z = y + 3; for (const t of ['Tiskni ve skutečné velikosti (100 %), ne „přizpůsobit stránce“.', 'Když čtverec neměří 50 mm, nastav v tisku správné měřítko.', 'Díl polož na pěnu popisem nahoru. Popsaná strana bude vně.', o.sym ? 'Každý díl vyřízni dvakrát, podruhé s papírem otočeným popisem dolů.' : o.dup ? 'U stejných dílů je napsané, kolikrát je vyříznout. Ostatní jednou.' : 'Každý díl vyřízni jednou.', ...(o.sym && o.whole ? ['Díl s modrou čerchovanou čarou uprostřed vyřízni jen jednou, vcelku.'] : []), 'Značky na sousedních hranách se musí při lepení potkat.', 'Nejdřív si díly zkus slepit z papíru.']) { T(t, x, z, 3.5); z += 6.6; }
   if (z < y + 50) z = y + 50; y = z + 9;
   T('Co znamenají značky a jak se díly jmenují, je na listu Legenda.', m, y - 3, 3.5, { f: '#1b69c9' }); y += 6;
   // mapa listů
@@ -55,7 +55,7 @@ export function legend(pap, o) {
     [[...band(4, 4), arrow([5.5, -0.4], [0, 1], 1.5, '#6b7280', 'ukos')], 'Šedý proužek, šipka dovnitř: nůž podřež pod díl'],
     [[...band(4, 4, true), arrow([5.5, 0.6], [0, -1], 1.5, '#6b7280', 'ukos')], 'Čárky, šipka ven: spodek nech přesahovat'],
     [band(5, 0), 'Proužek se zužuje: nůž postupně narovnávej do kolmice'],
-    ...(o.sym ? [[[line([[0, -4], [12, -4]], '#000', 0.4), text('zrcadlo', 6, -0.6, 2.6)], 'Hrana na středu: lepí se ke stejné hraně zrcadlového dílu'], [[text('1× takhle,', 6, -1.5, 2.2), text('1× zrcadlově', 6, 1.5, 2.2)], 'Díl vyřízni jednou takhle a jednou s papírem otočeným']] : [[[text('vyřízni 2×', 6, 0, 2.6, { f: '#1b69c9' })], 'Stejný díl vyřízni víckrát']]),
+    ...(o.sym ? [[[line([[0, -4], [12, -4]], '#000', 0.4), text('zrcadlo', 6, -0.6, 2.6)], 'Hrana na středu: lepí se ke stejné hraně zrcadlového dílu'], [[text('1× takhle,', 6, -1.5, 2.2), text('1× zrcadlově', 6, 1.5, 2.2)], 'Díl vyřízni jednou takhle a jednou s papírem otočeným'], ...(o.whole ? [[[line([[6, -4.5], [6, 4.5]], '#1b69c9', 0.35, { dash: [3, 1, 0.7, 1] }), line([[0, -4.5], [12, -4.5], [12, 4.5], [0, 4.5]], '#000', 0.35)], 'Střed souměrného dílu: vyřízni ho jednou, vcelku']] : [])] : [[[text('vyřízni 2×', 6, 0, 2.6, { f: '#1b69c9' })], 'Stejný díl vyřízni víckrát']]),
     [[line([[1, 3.5], [8, -3.5], [12, 3.5]], '#000', 0.4, { close: true }), drop(13.4, -1.2, 1.8, [-0.83, 0.55]), text('B2', 13.4, -1.2, 1.8)], 'Malý díl: čísla sousedů stojí vně, špička ukazuje na hranu'],
     [[line([[6, 3.5], [10, -1], [13, 3.5]], '#000', 0.4, { close: true }), line([[4.2, -1.6], [9.6, 1.9]], '#111', 0.3), circle(9.6, 1.9, 0.5, { f: '#111' }), circle(2.4, -2.6, 2.4, { f: '#111' }), text('C3', 2.4, -2.6, 2.2, { f: '#fff' })], 'Číslo malého dílu stojí vedle, čárka ukazuje na díl'],
     ...(o.seats ? [[[...Array.from({ length: 4 }, (_, i) => line([[i * 3, 2.5], [i * 3 + 4, -2.5]], '#aeb4bd', 0.25)), circle(6.5, 0, 2.6, { f: '#fff', s: '#555', w: 0.35 }), text('B', 6.5, 0, 3)], 'Na vyšrafované místo se přilepí slepený kus B']] : []),
@@ -70,7 +70,7 @@ export function legend(pap, o) {
     for (let c = 0; c < nc && i < o.parts.length; c++) { const x = m + c * cw; for (let r = 0; r < per && i < o.parts.length; r++, i++) { const p = o.parts[i], yy = y + 5.5 + r * rh; if (r % 2 === 0) q.unshift(rect(x - 1, yy - rh / 2, cw - 3, rh, { f: '#f1f4f8' })); q.push(circle(x + 2.6, yy, 2.4, { f: '#111' }), text(p.n, x + 2.6, yy, p.n.length > 2 ? 2 : 2.4, { f: '#fff' })); T(p.name || '–', x + 7, yy, 2.9, {}); const tw = textWidth(p.name || '', 2.9); if (tw > 42) q.pop(), T(p.name, x + 7, yy, 2.9 * 42 / tw); T(p.cnt, x + 50, yy, 2.9); T(p.sheet, x + 62, yy, 2.9); T(p.size, x + 72, yy, 2.9); } }
     if (i < o.parts.length) { page(); head(); }
   }
-  T(o.sym ? 'Kusů je včetně zrcadlových. Rozměr je v milimetrech, jak díl leží na listu.' : 'Rozměr je v milimetrech, jak díl leží na listu.', m, h - 12, 2.7, { f: '#555' });
+  T(o.sym ? 'Kusů je včetně zrcadlových, souměrné díly přes střed jsou jednou. Rozměr je v milimetrech, jak díl leží na listu.' : 'Rozměr je v milimetrech, jak díl leží na listu.', m, h - 12, 2.7, { f: '#555' });
   page(); return pages;
 }
 
