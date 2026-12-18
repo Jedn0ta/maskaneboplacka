@@ -113,7 +113,12 @@ function extra(h, body, c, x) {
     let best = null; for (const [a, b, c = 0] of pair ? AROUND : AROUND.filter((q) => !q[1] && !q[2])) { const v = turn(turn(turn(d, 0, a * PI / 180), 2, b * PI / 180), 1, -c * PI / 180), f = fits(v); if (f && (!best || f > best.f + 1e-9)) best = { f, to }; if (f === 2) break; } if (!best) return []; to = best.to;
   }
   function put(v) { let q = v.map((y, d) => (y - A[d]) * size); q = turn(q, 0, up * 12 * PI / 180 * (at ? 0 : 1)); q = pair ? turn(q, 2, -tilt) : turn(q, 0, tilt); return q.map((y, d) => y + to[d]); }
-  return L.map((m) => { const P = m.P.slice(), n = P.length / 3, two = !!m.two; for (let i = 0; i < n; i++) { const s = two && i >= n / 2 ? -1 : 1, v = put([s * P[3 * i], P[3 * i + 1], P[3 * i + 2]]); P[3 * i] = s * v[0]; P[3 * i + 1] = v[1]; P[3 * i + 2] = v[2]; } return { ...m, P, half: undefined }; });
+  // doplněk nesmí zakrýt oko: když před ním visí, natočí se kolem patky ven a dozadu, jen co je potřeba
+  const E = EYES.map((k) => h.p[k]).filter(Boolean), ez = E.length ? Math.min(...E.map((q) => q[2])) : 0, ec = [0, 1].map((d) => E.reduce((s, q) => s + q[d], 0) / (E.length || 1)), blocks = (v) => { if (!E.length || v[2] < ez - 2) return false; const x = ec[0] + (v[0] - ec[0]) / 1.15, y = ec[1] + (v[1] - ec[1]) / 1.15; let c = false; E.forEach((a, i) => { const b = E[(i + 1) % E.length]; if ((a[1] > y) !== (b[1] > y) && x < (b[0] - a[0]) * (y - a[1]) / (b[1] - a[1]) + a[0]) c = !c; }); return c; };
+  const swing = (v, rz, rx) => { let q = v.map((y, d) => y - to[d]); q = turn(q, 2, rz); q = turn(q, 0, rx); return q.map((y, d) => y + to[d]); }, out = (rz, rx) => L.map((m) => { const P = m.P.slice(), n = P.length / 3, two = !!m.two; let hit = 0; for (let i = 0; i < n; i++) { const s = two && i >= n / 2 ? -1 : 1, v = swing(put([s * P[3 * i], P[3 * i + 1], P[3 * i + 2]]), s * rz, rx); if (s > 0 && blocks(v)) hit++; P[3 * i] = s * v[0]; P[3 * i + 1] = v[1]; P[3 * i + 2] = v[2]; } return { m: { ...m, P, half: undefined }, hit }; });
+  if (c === 'zuby' || c === 'nos' || c === 'cenich' || c === 'oci') return out(0, 0).map((z) => z.m);
+  for (const a of [0, 10, 20, 30, 40, 55, 70]) for (const [u, w] of [[1, 0], [-1, 0], [0, 1], [0.7, 0.7], [-0.7, 0.7]]) { if (!a && (u !== 1)) continue; const r = out(u * a * PI / 180, -w * a * PI / 180); if (r.every((z) => !z.hit)) return r.map((z) => z.m); }
+  return out(0, 0).map((z) => z.m);
 }
 
 // Doplněk jako samostatný objekt pro přidání k libovolnému modelu: kostra jedné strany, místo a směr patky
@@ -142,7 +147,7 @@ export function dressed(k, { cover: c = 0, style = '' } = {}) {
   const L = k === 'moai' && style ? MASKS[k].raw() : MASKS[k].make(); if (!dressable(k)) return L.map((m) => (m.half ? finer(m.half.copy()).mesh(!MASKS[k].half) : m)); const h = L[0].half.copy(); if (c) { h.back = null; cover(h, c); } restyle(h, style); return [h.mesh(), ...(h.flange ? [h.flange.mesh()] : []), ...L.slice(1).map((m) => (h.lift > 1 && m.foot?.at[1] > 62 ? { ...m, P: m.P.map((x, i) => (i % 3 === 1 ? x + h.lift * 0.9 : x)) } : m))];
 }
 // obruba brýlí kolem očí
-function ring(h) { const c = [0, 1, 2].map((d) => EYES.reduce((s, k) => s + h.p[k][d], 0) / 6); for (const k of EYES) h.p['g' + k] = h.p[k].map((x, d) => (d === 2 ? c[2] + (x - c[2]) * 0.55 + 14 : c[d] + (x - c[d]) * 0.93)); EYES.forEach((k, i) => h.f.push([k, EYES[(i + 1) % 6], 'g' + EYES[(i + 1) % 6], 'g' + k])); h.seam(-1, 'ei u1 u2 eo l1 l2 ei, ei gei').seam(0, 'eo geo'); }
+function ring(h) { const c = [0, 1, 2].map((d) => EYES.reduce((s, k) => s + h.p[k][d], 0) / 6); for (const k of EYES) h.p['g' + k] = h.p[k].map((x, d) => (d === 2 ? c[2] + (x - c[2]) * 0.55 + (k[0] === 'u' ? 8 : 14) : c[d] + (x - c[d]) * 0.93)); for (const k of ['b1', 'b2', 'b3', 'c1', 'c2', 'c3', 'n0']) if (h.p[k]) { const q = h.p[k], g = EYES.map((e) => h.p['g' + e]).reduce((a, b) => (Math.hypot(b[0] - q[0], b[1] - q[1]) < Math.hypot(a[0] - q[0], a[1] - q[1]) ? b : a)), d = Math.hypot(g[0] - q[0], g[1] - q[1]); if (d < 22 && q[2] < g[2] + 4) h.p[k] = [q[0], q[1], q[2] + (g[2] + 4 - q[2]) * (1 - d / 22)]; } /* obočí nad brýlemi vystoupí, ať obruba nevrazí do čela */; EYES.forEach((k, i) => h.f.push([k, EYES[(i + 1) % 6], 'g' + EYES[(i + 1) % 6], 'g' + k])); h.seam(-1, 'ei u1 u2 eo l1 l2 ei, ei gei').seam(0, 'eo geo'); }
 
 // Náhodná maska: části z různých předloh, posuvníky jen mírně
 export function dice(fam, rnd = Math.random) {

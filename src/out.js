@@ -30,19 +30,48 @@ export function cover(lay, draw, pap, o) {
   q.push(rect(m, y, 50, 50, { s: '#000', w: 0.3 })); T('50 mm', m + 25, y + 21, 5, { align: 0.5 }); T('Přeměř pravítkem.', m + 25, y + 29, 3, { align: 0.5 });
   const x = m + 58; let z = y + 3; for (const t of ['Tiskni ve skutečné velikosti (100 %), ne „přizpůsobit stránce“.', 'Když čtverec neměří 50 mm, nastav v tisku správné měřítko.', 'Díl polož na pěnu popisem nahoru. Popsaná strana bude vně.', o.sym ? 'Každý díl vyřízni dvakrát, podruhé s papírem otočeným popisem dolů.' : o.dup ? 'U stejných dílů je napsané, kolikrát je vyříznout. Ostatní jednou.' : 'Každý díl vyřízni jednou.', 'Značky na sousedních hranách se musí při lepení potkat.', 'Nejdřív si díly zkus slepit z papíru.']) { T(t, x, z, 3.5); z += 6.6; }
   if (z < y + 50) z = y + 50; y = z + 9;
-  // vysvětlivky
-  T('Značení', m, y, 5); y += 9; const L = (dx, dy, d, t) => { for (const p of d) q.push(shift(p, m + dx, y + dy)); T(t, m + dx + 16, y + dy, 3.3); }, col = (w - 2 * m) / 2;
-  const band = (a, b, hatch) => (hatch ? Array.from({ length: 10 }, (_, i) => line([[i * 1.25, -2.5], [i * 1.25, -2.5 + a + (b - a) * i / 9]], '#777', 0.25)) : [line([[0, -2.5], [11.5, -2.5], [11.5, -2.5 + b], [0, -2.5 + a]], null, 0, { close: true, f: '#dfe3ea' }), line([[0, -2.5 + a], [11.5, -2.5 + b]], '#777', 0.25, { dash: [2, 1.2] })]).concat(line([[0, -2.5], [11.5, -2.5]], '#000', 0.4)), edge = line([[0, -3], [11, -3]], '#000', 0.4), dn = { p: [5.5, -3], n: [0, 1] };
-  L(0, 0, [circle(5, 0, 3.6, { f: '#111' }), text('A1', 5, 0, 3.6, { f: '#fff' })], 'Číslo dílu'); L(col, 0, [line([[12, -4], [12, 4]], '#000', 0.4), drop(5.5, 0, 3.1, [1, 0]), text('A2', 5.5, 0, 3)], 'K této hraně patří díl A2');
-  L(0, 11, [edge, bar(dn, -0.9, 5.4, 0.95)], 'Značka přes hranu, musí navazovat na sousední'); L(col, 11, [edge, { ...bar(dn, -0.9, 5.4, 0.7), f: '#000' }], 'Černá čárka: sem přijde spoj dvou sousedů');
-  L(0, 22, [edge], 'Hrana bez proužku: řež kolmo'); L(col, 22, [line(Array.from({ length: 25 }, (_, i) => [i * 0.46, 2.4 + 0.6 * Math.sin(i / 6 * 2 * Math.PI)]), '#b3260f', 0.25), text('+3 mm', 5.5, -0.6, 2.6, { f: '#b3260f' })], 'Vlnka mezi značkami: tady hranu namačkej');
-  L(0, 33, [...band(4, 4), arrow([5.5, -0.4], [0, 1], 1.5, '#6b7280', 'ukos')], 'Šedý proužek, šipka dovnitř: nůž podřež pod díl'); L(col, 33, [...band(4, 4, true), arrow([5.5, 0.6], [0, -1], 1.5, '#6b7280', 'ukos')], 'Čárky, šipka ven: spodek nech přesahovat'); L(0, 44, band(5, 0), 'Proužek se zužuje: nůž postupně narovnávej do kolmice'); y += 11;
-  T({ 45: 'Proužek znamená nůž nakloněný o 45°.', exact: 'Číslo u šipky je náklon nože od kolmice.', smooth: 'Nejširší proužek je náklon 45°, šířka ukazuje, o kolik se posune spodní hrana pěny.' }[o.bevel] + ' Řez veď po obrysu na popsané straně.', m, y + 42, 3.3); if (o.seats) { const s = []; for (let i = 0; i < 4; i++) s.push(line([[i * 3, 2.5], [i * 3 + 4, -2.5]], '#aeb4bd', 0.25)); L(0, 51, [...s, circle(6.5, 0, 2.6, { f: '#fff', s: '#555', w: 0.35 }), text('B', 6.5, 0, 3)], 'Na vyšrafované místo se přilepí slepený kus B'); y += 9; } y += 52;
+  T('Co znamenají značky a jak se díly jmenují, je na listu Legenda.', m, y - 3, 3.5, { f: '#1b69c9' }); y += 6;
   // mapa listů
   if (lay.pages <= 60) { T('Listy', m, y, 5); y += 6; const left = PAPER[paper].h - y - 10, tot = lay.groups.reduce((s, g) => s + g.cols + 0.25, 0); let k = 0, per = null;
     for (let wrap = 1; wrap < 8; wrap++) { const P = [], lim = wrap === 1 ? tot : Math.max(tot / wrap + 0.8, ...lay.groups.map((g) => g.cols + 0.25)); let z2 = Infinity; for (const g of lay.groups) { if (z2 + g.cols + 0.25 > lim + 1e-6) { P.push([]); z2 = 0; } P[P.length - 1].push(g); z2 += g.cols + 0.25; } const k2 = Math.min((w - 2 * m) / (lim * lay.W), left / (P.reduce((a, R) => a + Math.max(...R.map((g) => g.rows)) + 0.12, 0) * lay.H), 0.2); if (k2 > k) { k = k2; per = P; } }
     let yy = y; for (const R of per) { let xx = m; for (const g of R) { const gi = lay.groups.indexOf(g); for (let r = 0; r < g.rows; r++) for (let c = 0; c < g.cols; c++) q.push(rect(xx + c * lay.W * k, yy + r * lay.H * k, lay.W * k, lay.H * k, { s: '#888', w: 0.2 })); for (const p of lay.place) if (p.g === gi) q.push({ d: draw.get(p.id).cut.d.map((a) => a.map((v, i) => (i ? (i % 2 ? xx + (v + p.x) * k : yy + (v + p.y) * k) : v))), s: '#000', w: 0.15, f: '#e4e4e4', o: 'rez' }); for (let r = 0; r < g.rows; r++) for (let c = 0; c < g.cols; c++) q.push(text(String(g.first + r * g.cols + c + 1), xx + (c + 0.5) * lay.W * k, yy + (r + 0.5) * lay.H * k, Math.min(7, lay.W * k * 0.45), { f: '#b3260f' })); xx += (g.cols + 0.25) * lay.W * k; } yy += (Math.max(...R.map((g) => g.rows)) + 0.12) * lay.H * k; } }
   return { body: q, head: [], clip: null, imgs, w: PAPER[paper].w, h: PAPER[paper].h };
+}
+
+// Legenda: co znamenají značky a seznam všech dílů (číslo, jméno, kolikrát, na kterém listu, rozměr)
+export function legend(pap, o) {
+  const paper = FRONT(pap), { w, h } = PAPER[paper], m = 12, pages = []; let q = [], y = 18;
+  const T = (t, x, yy, sz = 3.4, a = {}) => q.push(text(t, x, yy, sz, { align: 0, ...a })), page = () => { pages.push({ body: q, head: [], clip: null, w, h }); q = []; y = 18; };
+  T('Legenda', m, y, 7); y += 12;
+  T('Značky', m, y, 5); y += 9; const col = (w - 2 * m) / 2, L = (dx, dy, d, t) => { for (const p of d) q.push(shift(p, m + dx, y + dy)); T(t, m + dx + 19, y + dy, Math.min(3.1, 3.1 * (col - 21) / textWidth(t, 3.1))); };
+  const band = (a, b, hatch) => (hatch ? Array.from({ length: 10 }, (_, i) => line([[i * 1.25, -2.5], [i * 1.25, -2.5 + a + (b - a) * i / 9]], '#777', 0.25)) : [line([[0, -2.5], [11.5, -2.5], [11.5, -2.5 + b], [0, -2.5 + a]], null, 0, { close: true, f: '#dfe3ea' }), line([[0, -2.5 + a], [11.5, -2.5 + b]], '#777', 0.25, { dash: [2, 1.2] })]).concat(line([[0, -2.5], [11.5, -2.5]], '#000', 0.4)), edge = line([[0, -3], [11, -3]], '#000', 0.4), dn = { p: [5.5, -3], n: [0, 1] };
+  const rows = [
+    [[circle(5, -1, 3.4, { f: '#111' }), text('A1', 5, -1, 3.4, { f: '#fff' }), text('Čelo', 5, 4.2, 2.4, { f: '#12233a' })], 'Číslo a jméno dílu'],
+    [[line([[12, -4], [12, 4]], '#000', 0.4), drop(5.5, 0, 3.1, [1, 0]), text('A2', 5.5, 0, 3)], 'K této hraně patří díl A2'],
+    [[edge, bar(dn, -0.9, 5.4, 0.95)], 'Značka přes hranu, musí navazovat na sousední'],
+    [[edge, { ...bar(dn, -0.9, 5.4, 0.7), f: '#000' }], 'Černá čárka: sem přijde spoj dvou sousedů'],
+    [[edge], 'Hrana bez proužku: řež kolmo'],
+    [[line(Array.from({ length: 25 }, (_, i) => [i * 0.46, 2.4 + 0.6 * Math.sin(i / 6 * 2 * Math.PI)]), '#b3260f', 0.25), text('+3 mm', 5.5, -0.6, 2.6, { f: '#b3260f' })], 'Vlnka mezi značkami: tady hranu namačkej'],
+    [[...band(4, 4), arrow([5.5, -0.4], [0, 1], 1.5, '#6b7280', 'ukos')], 'Šedý proužek, šipka dovnitř: nůž podřež pod díl'],
+    [[...band(4, 4, true), arrow([5.5, 0.6], [0, -1], 1.5, '#6b7280', 'ukos')], 'Čárky, šipka ven: spodek nech přesahovat'],
+    [band(5, 0), 'Proužek se zužuje: nůž postupně narovnávej do kolmice'],
+    ...(o.sym ? [[[line([[0, -4], [12, -4]], '#000', 0.4), text('zrcadlo', 6, -0.6, 2.6)], 'Hrana na středu: lepí se ke stejné hraně zrcadlového dílu'], [[text('1× takhle,', 6, -1.5, 2.2), text('1× zrcadlově', 6, 1.5, 2.2)], 'Díl vyřízni jednou takhle a jednou s papírem otočeným']] : [[[text('vyřízni 2×', 6, 0, 2.6, { f: '#1b69c9' })], 'Stejný díl vyřízni víckrát']]),
+    [[line([[1, 3.5], [8, -3.5], [12, 3.5]], '#000', 0.4, { close: true }), drop(13.4, -1.2, 1.8, [-0.83, 0.55]), text('B2', 13.4, -1.2, 1.8)], 'Malý díl: čísla sousedů stojí vně, špička ukazuje na hranu'],
+    [[line([[6, 3.5], [10, -1], [13, 3.5]], '#000', 0.4, { close: true }), line([[4.2, -1.6], [9.6, 1.9]], '#111', 0.3), circle(9.6, 1.9, 0.5, { f: '#111' }), circle(2.4, -2.6, 2.4, { f: '#111' }), text('C3', 2.4, -2.6, 2.2, { f: '#fff' })], 'Číslo malého dílu stojí vedle, čárka ukazuje na díl'],
+    ...(o.seats ? [[[...Array.from({ length: 4 }, (_, i) => line([[i * 3, 2.5], [i * 3 + 4, -2.5]], '#aeb4bd', 0.25)), circle(6.5, 0, 2.6, { f: '#fff', s: '#555', w: 0.35 }), text('B', 6.5, 0, 3)], 'Na vyšrafované místo se přilepí slepený kus B']] : []),
+  ];
+  rows.forEach(([d, t], i) => L(i % 2 ? col : 0, Math.floor(i / 2) * 11, d, t)); y += Math.ceil(rows.length / 2) * 11 + 1;
+  T({ 45: 'Proužek znamená nůž nakloněný o 45°.', exact: 'Číslo u šipky je náklon nože od kolmice.', smooth: 'Nejširší proužek je náklon 45°, šířka ukazuje, o kolik se posune spodní hrana pěny.' }[o.bevel] + ' Řez veď po obrysu na popsané straně.', m, y, 3.1, { f: '#444' }); y += 12;
+  // seznam dílů po sloupcích
+  const head = () => { T(pages.length ? 'Díly (pokračování)' : 'Díly', m, y, 5); y += 8; }, rh = 5.6, nc = 2, cw = (w - 2 * m) / nc; head();
+  const cols = [['', 0], ['Jméno', 7], ['Kusů', 50], ['List', 62], ['Rozměr', 72]]; let i = 0;
+  while (i < o.parts.length) {
+    const per = Math.max(1, Math.floor((h - 14 - y - 6) / rh)); for (let c = 0; c < nc; c++) { const x = m + c * cw; for (const [t, dx] of cols) T(t, x + dx, y, 2.6, { f: '#666' }); }
+    for (let c = 0; c < nc && i < o.parts.length; c++) { const x = m + c * cw; for (let r = 0; r < per && i < o.parts.length; r++, i++) { const p = o.parts[i], yy = y + 5.5 + r * rh; if (r % 2 === 0) q.unshift(rect(x - 1, yy - rh / 2, cw - 3, rh, { f: '#f1f4f8' })); q.push(circle(x + 2.6, yy, 2.4, { f: '#111' }), text(p.n, x + 2.6, yy, p.n.length > 2 ? 2 : 2.4, { f: '#fff' })); T(p.name || '–', x + 7, yy, 2.9, {}); const tw = textWidth(p.name || '', 2.9); if (tw > 42) q.pop(), T(p.name, x + 7, yy, 2.9 * 42 / tw); T(p.cnt, x + 50, yy, 2.9); T(p.sheet, x + 62, yy, 2.9); T(p.size, x + 72, yy, 2.9); } }
+    if (i < o.parts.length) { page(); head(); }
+  }
+  T(o.sym ? 'Kusů je včetně zrcadlových. Rozměr je v milimetrech, jak díl leží na listu.' : 'Rozměr je v milimetrech, jak díl leží na listu.', m, h - 12, 2.7, { f: '#555' });
+  page(); return pages;
 }
 
 // List s velkými pohledy: kde na masce který díl je a jak se jmenuje

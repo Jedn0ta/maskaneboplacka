@@ -75,7 +75,7 @@ export const SHAPES = {
       smutne: ['Ustarané', { set: 'b0 0 60 84, b1 12 54 89, b2 40 42 84, b3 74 32 48, b4 87 6 2' }],
       rimsa: ['Mohutná římsa', { set: 'b0 0 36 110, b1 16 34 114, b2 46 44 108, b3 76 43 68, b4 94 16 4', seam: 'f1 f2 f3' }],
       kridla: ['Křídla', { set: 'b0 0 30 84, b1 12 25 88, b2 42 48 86, b3 92 90 38, b4 102 44 -10', seam: 'f1 b2 f2 b3, f1 f2 f3, b2 u2' }],
-      rohy: ['Trny', { set: 'b0 0 32 80, b1 13 30 84, b2 38 66 116, b3 64 43 54', seam: 'f1 b2 f2 b3, f1 f2 f3, b2 u2' }],
+      rohy: ['Trny', { set: 'b0 0 32 80, b1 13 30 84, b2 38 62 102, b3 64 43 54', seam: 'f1 b2 f2 b3, f1 f2 f3, b2 u2' }],
       hladke: ['Skoro žádné', { set: 'b0 0 34 79, b1 12 30 80, b2 37 36 73, b3 62 35 49' }],
       oblouk: ['Vysoké oblouky', { set: 'b0 0 24 84, b1 11 24 88, b2 38 72 80, b3 72 62 46, b4 86 20 2', seam: 'f1 f2 f3' }],
     },

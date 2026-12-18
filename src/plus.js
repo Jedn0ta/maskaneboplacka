@@ -12,8 +12,8 @@ const F = faces(`t0 t1 f1 f0, t1 t2 f2 f1, t2 t3 f3 f2, t3 f4 f3, f0 f1 b1 b0, f
   y0 y1 h1 h0, y1 y2 h2 h1, e2 z1 h3 y2, y2 h3 h2, z1 z3 h5 h3, z3 r3 h5, r3 z2 h5, h0 h1 j1 j0, h1 h2 j2 j1, h2 h3 j3 j2, h3 h5 j4 j3, h5 z2 h4, h5 h4 j4`);
 // Kudy vedou spoje: po záhybech obličeje. -1 vždycky, 0 středně, 1 hodně, 2 nejvíc
 const SEAMS = [
-  [-1, 'b0 b1 b2 b3 b5 b4, b1 s0 a0 w0 v1 v2 v4 x1 n4, n5 s3 v2, a0 ei, eo a4 x3, b5 x3 k5 p3 r3 h5 j4, w1 p1 p2 k5, v1 w1, w2 e1 e2 mc, v2 w2, m0 m1 m2 m3 mc, d0 d1 d2 d3 mc, mm g1 g2 g3 mc, e2 y2 h2 j2'],
-  [0, 's0 s1 s2 s3, a0 a7 a6 a5 a4, s2 v1, w2 r1 r2 p3, e2 z1 z3 r3, y0 y1 y2, t2 f2 b3, t1 f1 b1'],
+  [-1, 'b0 b1 b2 b3 b5 b4, b1 s0 a0 w0 v1 v2 v4 x1 n4, n5 s3 v2, s3 x1, a0 ei, eo a4 x3, b5 x3 k5 p3 r3 h5 j4, w1 p1 p2 k5, v1 w1, w2 e1 e2 mc, v2 w2, m0 m1 m2 m3 mc, d0 d1 d2 d3 mc, mm g1 g2 g3 mc, e2 y2 h2 j2, e2 z1 z3 r3'],
+  [0, 's0 s1 s2 s3, a0 a7 a6 a5 a4, s2 v1, w2 r1 r2 p3, y0 y1 y2, t2 f2 b3, t1 f1 b1'],
   [1, 'a0 a1 a2 a3 a4, h0 h1 h2 h3 h5, x3 b4, n1 s1'],
   [2, 'f0 f1 f2 f3 f4, p3 p4, r1 z1 h3, p2 r2 z3 h5, a6 p1'],
 ];
