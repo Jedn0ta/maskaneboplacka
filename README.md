@@ -52,6 +52,8 @@ Studio má dvě pracovní plochy a přepíná se mezi nimi nahoře. **Model** je
 - Díl se rozvine tak, aby se délky na povrchu změnily co nejméně (LSCM a potom ARAP).
 - Povrch modelu je vnější strana pěny. Ohnutá pěna drží délku uprostřed tloušťky, proto se kulaté díly o něco zmenší (dá se vypnout).
 - Úkos vychází z úhlu mezi díly, směr u hrany se průměruje asi přes dvojnásobek tloušťky pěny. Úhly pod 19° se řežou kolmo.
+- Hrana hotové masky ohnutá víc než do pravého úhlu (asi 96°) se z pěny nepřehne, proto se z ní stane spoj. Konec takového spoje se dovede po nejostřejších hranách k jinému spoji nebo k okraji, aby nezůstal zářez uprostřed dílu. Kdyby díl po rozložení lezl sám přes sebe, nový spoj u něj se vrátí. Masky s ohrnutým rtem (žába, klaun) si ohyby nechávají, rty se tvarují teplem.
+- Malý doplněk, jehož patka dosedá jen zčásti, se posune po povrchu tam, kde dosedne celá. Posun se vezme, jen když kus nezmění plochu ani se nezaboří do jiného kusu.
 
 - Kontrola ohybu: membrána jako pružiny podle délek z plochých dílů, ohyb podle tloušťky na třetí, ve spoji klidový úhel z úkosů. Řeší se střídáním místních kroků a řídké soustavy. Model je jen výchozí poloha. Ověřeno na tvarech se známým výsledkem (ovál se vyrovná do kruhu, ohnutá deska do roviny, dva úkosy 45° drží pravý úhel).
 
