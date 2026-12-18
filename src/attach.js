@@ -64,6 +64,29 @@ export function seatParts(src, step = 0.07, shift = false, apart = false) {
   return cut ? { src: join(L.map((x) => x.m)), cut } : { src, cut: 0 };
 }
 
+// Kus, jehož patka po oříznutí zčásti visí ve vzduchu (chapadlo přes okraj masky, zuby za rtem), se posune k místu, kde dosedá, a usadí znovu.
+// src: kusy před usazením, seat: (src) => usazené kusy. Vrátí nové kusy před usazením, nebo null.
+export function slide(src, seated, only = false) {
+  const all = orient({ ...makeMesh(src.P, src.T), S: new Set(src.S), H: new Set(src.H) }), L = split(all), out = split(orient(makeMesh(seated.P, seated.T))); if (L.length < 2 || out.length < 2) return only ? 0 : null;
+  const host = signed(out[0].m, true), key3 = (P, v) => `${Math.round(P[3 * v] * 8)},${Math.round(P[3 * v + 1] * 8)},${Math.round(P[3 * v + 2] * 8)}`, own = L.map((x) => { const S2 = new Set(); for (let v = 0; v < x.m.P.length / 3; v++) S2.add(key3(x.m.P, v)); return S2; });
+  const size = Math.sqrt(out[0].a), shift = new Map(); let hang = 0;
+  for (let i = 1; i < out.length; i++) {
+    const m = out[i].m, lp = boundaryLoops(m).sort((x, y) => y.len - x.len)[0]; if (!lp || out[i].a > 0.5 * out[0].a) continue; const R = lp.v.map((v) => { const p = [m.P[3 * v], m.P[3 * v + 1], m.P[3 * v + 2]], q = host(...p); return { p, d: Math.abs(q[0]), c: q[3], n: q[2] }; }), D = R.map((r) => r.d).sort((a, b) => a - b), med = D[D.length >> 1], p90 = D[Math.floor(D.length * 0.9)];
+    if (med > 0.015 * size || p90 < 0.012 * size) continue; hang += p90; if (only) continue; const tol = 0.006 * size, H = R.filter((r) => r.d > tol), C = R.filter((r) => r.d <= tol); if (!H.length || C.length < 3) continue;
+    const mid = (A) => [0, 1, 2].map((d) => A.reduce((s2, r) => s2 + r.p[d], 0) / A.length), n = C.reduce((s2, r) => s2.map((x, d) => x + r.n[d]), [0, 0, 0]), nl = Math.hypot(...n) || 1, a = mid(H), b = mid(C); let u = b.map((x, d) => x - a[d]); const t = (u[0] * n[0] + u[1] * n[1] + u[2] * n[2]) / nl; u = u.map((x, d) => x - t * n[d] / nl); const ul = Math.hypot(...u); if (ul < 1e-6) continue; u = u.map((x) => x / ul);
+    // který kus před usazením to je
+    let from = -1; for (let v = 0; v < m.P.length / 3 && from < 0; v++) { const k = key3(m.P, v); from = own.findIndex((S2, j) => j > 0 && S2.has(k)); } if (from < 1) continue; shift.set(from, { u, k: Math.min(0.12 * size, 1.1 * p90), p90 });
+  }
+  if (only) return hang; if (!shift.size) return null; return { L, shift, hang, build: (f) => { const M2 = L.map((x, j) => { const z = shift.get(j); if (!z) return x.m; const k = f * z.k; return { ...x.m, P: x.m.P.map((y, e) => y + z.u[e % 3] * k) }; }); return join(M2); } };
+}
+
+// Kolik bodů menších kusů vězí v jiném menším kusu (ne v tom, na kterém sedí)
+export function clash(m) {
+  const L = split(orient(makeMesh(m.P, m.T))).slice(1), box = (x) => { const b = [Infinity, Infinity, Infinity, -Infinity, -Infinity, -Infinity]; for (let i = 0; i < x.P.length; i++) { b[i % 3] = Math.min(b[i % 3], x.P[i]); b[3 + (i % 3)] = Math.max(b[3 + (i % 3)], x.P[i]); } return b; }, B = L.map((x) => box(x.m)); let n = 0;
+  for (let i = 0; i < L.length; i++) for (let j = 0; j < L.length; j++) { if (i === j || ![0, 1, 2].every((d) => B[i][d] < B[j][d + 3] && B[j][d] < B[i][d + 3])) continue; const f = signed(L[j].m), P = L[i].m.P, size = Math.sqrt(L[j].a); for (let v = 0; v < P.length; v += 3) { const [d, rim] = f(P[v], P[v + 1], P[v + 2]); if (!rim && d < 0 && -d < 0.3 * size) n++; } }
+  return n;
+}
+
 // Otisky: pro každý kus, který okrajem dosedá na jiný, vrátí pole vzdáleností na bodech sítě (uvnitř otisku záporné).
 export function seats(m, sym, tol) {
   const n = m.P.length / 3, w = sym ? unhalve({ ...m, S: new Set(), H: new Set() }, sym) : makeMesh(m.P, m.T), { id, count } = components(w), { A } = faceData(w), a = new Float64Array(count), own = components(makeMesh(m.P, m.T)).id; if (count < 2) return []; id.forEach((c, f) => { a[c] += A[f]; });

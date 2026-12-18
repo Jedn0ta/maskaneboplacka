@@ -1,7 +1,7 @@
 // Základní masky: ručně stavěné z rovných ploch. Obličej má všude stejnou šířku (156 mm), podle ní se nastaví velikost.
 import { Half, pts, faces, mirrored, rings, horn, ear, bead, bowl, joined, smoothed } from './lowpoly.js';
-import { key, makeMesh, edgeMap, orient, dropDangling, dropCrumbs } from './mesh.js';
-import { seatParts } from './attach.js'; import { relax } from './relax.js';
+import { key, makeMesh, edgeMap, orient, dropDangling, dropCrumbs, components } from './mesh.js';
+import { seatParts, slide, clash } from './attach.js'; import { relax } from './relax.js';
 import { tidy } from './auto.js';
 import { halve } from './cage.js'; import { relief } from './relief.js';
 
@@ -167,8 +167,8 @@ export function lips(h) {
 }
 // Zuby a kly vyrůstají zpod rtu: patka se posadí na okraj otvoru
 export function bite(h, m) {
-  const p = h.p; if (!p.La || !m.foot || !m.two) return m; const n = m.foot.n, c = [0, 1, 2].map((d) => { let s = 0; for (let i = n; i < 2 * n; i++) s += m.P[3 * i + d]; return s / n; }); const N = m.P.length / 6, up = m.P[3 * N - 2] > c[1], E = up ? [p.Qa, p.Qb, p.Lc] : [p.La, p.Lb, p.Lc]; if (c[2] < 55 || c[1] > p.m0[1] + 14 || c[1] < p.d0[1] - 14 || c[0] > p.mc[0] + (p.k5 ? 30 : 8)) return m;
-  const x = Math.min(c[0], p.k5 ? p.Qb[0] + 2 : p.Lc[0] - 2), i = x < E[1][0] ? 0 : 1, t = Math.max(0, Math.min(1, (x - E[i][0]) / (E[i + 1][0] - E[i][0] || 1))), e = E[i].map((q, d) => q + t * (E[i + 1][d] - q)), D = [x - c[0], e[1] + (up ? -1.5 : 1.5) - c[1], e[2] - 2 - c[2]], P = m.P.slice(); for (let j = 0; j < P.length / 3; j++) { P[3 * j] += j < N ? D[0] : -D[0]; P[3 * j + 1] += D[1]; P[3 * j + 2] += D[2]; } // kořen míří dozadu pod ret, ne nahoru před něj
+  const p = h.p; if (!p.La || !m.foot || !m.two) return m; const n = m.foot.n, c = [0, 1, 2].map((d) => { let s = 0; for (let i = n; i < 2 * n; i++) s += m.P[3 * i + d]; return s / n; }); const N = m.P.length / 6, up = m.P[3 * N - 2] > c[1], E = up ? p.QL || [p.Qa, p.Qb, p.Lc] : p.LL || [p.La, p.Lb, p.Lc]; if (c[2] < 55 || c[1] > p.m0[1] + 14 || c[1] < p.d0[1] - 14 || c[0] > p.mc[0] + (p.k5 ? 30 : 8)) return m;
+  const x = Math.min(c[0], p.k5 ? p.Qb[0] + 2 : p.Lc[0] - 2), i = Math.max(0, Math.min(E.length - 2, (E.findIndex((q, j) => j && x < q[0]) + E.length) % E.length - 1)), t = Math.max(0, Math.min(1, (x - E[i][0]) / (E[i + 1][0] - E[i][0] || 1))), e = E[i].map((q, d) => q + t * (E[i + 1][d] - q)), D = [x - c[0], e[1] + (up ? -1.5 : 1.5) - c[1], e[2] - 2 - c[2]], P = m.P.slice(); for (let j = 0; j < P.length / 3; j++) { P[3 * j] += j < N ? D[0] : -D[0]; P[3 * j + 1] += D[1]; P[3 * j + 2] += D[2]; } // kořen míří dozadu pod ret, ne nahoru před něj
   for (const o of [0, N]) for (let j = 0; j < n; j++) { P[3 * (o + j)] = P[3 * (o + j + n)]; P[3 * (o + j) + 1] = P[3 * (o + j + n) + 1] + (up ? -3 : 3); P[3 * (o + j) + 2] = P[3 * (o + j + n) + 2] - 14; }
   // zub delší než otvor: špička jde před druhý ret, ne skrz něj
   const O = up ? [p.La, p.Lb, p.Lc, p.Ra, p.Rb] : [p.Qa, p.Qb, p.Lc, p.Sa, p.Sb], t2 = Math.min(1, x / O[1][0]), oy = O[0][1] + t2 * (O[1][1] - O[0][1]), oz = O[3][2] + t2 * (O[4][2] - O[3][2]), ty = P[3 * N - 2], gap = Math.abs(e[1] - oy), l = Math.abs(ty - e[1]); if (!up && l > gap - 2) { const k = Math.min(1, (gap + 12) / l); for (const o of [N, 2 * N]) { P[3 * o - 2] = e[1] + (ty - e[1]) * k; P[3 * o - 1] = Math.max(P[3 * o - 1], oz + 6); } }
@@ -183,8 +183,15 @@ export function maskMesh(k, level = 0, deg = MASKS[k]?.c || 50) {
   const L = (Array.isArray(k) ? k : MASKS[k].make()).map((m) => smoothed(m, { deg, level })), D = joined(L), cage = { P: [], T: [], S: [], H: [] }; for (const { cage: c } of L) { const o = cage.P.length / 3; for (const x of c.P) cage.P.push(x); for (const v of c.T) cage.T.push(v + o); for (const q of ['S', 'H']) for (const [a, b] of c[q]) cage[q].push([a + o, b + o]); } return { P: D.P, T: D.T, cage, apart: !!k.apart };
 }
 
+// Usazení kusů; kus s visící patkou se zkusí posunout tam, kde dosedá celý
+function settled(c, apart) {
+  const q = seatParts(c, 0.22, true, apart).src; if (apart) return q; const z = slide(c, q); if (!z) return q; let best = q, h0 = z.hang;
+  // posun nesmí kus víc zaříznout ani ho poslat do jiného kusu: plocha a počet kusů musí zůstat
+  const area = (m) => { let a = 0; for (let i = 0; i < m.T.length; i += 3) { const v = [0, 1, 2].map((j) => [0, 1, 2].map((d) => m.P[3 * m.T[i + j] + d])), u = v[1].map((x, d) => x - v[0][d]), w = v[2].map((x, d) => x - v[0][d]); a += Math.hypot(u[1] * w[2] - u[2] * w[1], u[2] * w[0] - u[0] * w[2], u[0] * w[1] - u[1] * w[0]) / 2; } return a; }, a0 = area(q), n0 = components(makeMesh(q.P, q.T)).count;
+  const x0 = clash(q); for (const f of [0.5, 1, 1.5]) { const r = seatParts(z.build(f), 0.22, true, apart).src, h = slide(c, r, true); if (h < h0 - 0.5 && components(makeMesh(r.P, r.T)).count === n0 && Math.abs(area(r) - a0) < 0.03 * a0 && clash(r) <= x0) { h0 = h; best = r; } } return best;
+}
 // Kostra hotové masky připravená pro aplikaci: kusy usazené na sebe, jen pravá půlka
 export function maskCage(d, sym) {
-  const set = (L) => new Set(L.map(([a, b]) => key(a, b))), c = { ...makeMesh(d.cage.P, d.cage.T), S: set(d.cage.S), H: set(d.cage.H) }, q = seatParts(c, 0.22, true, d.apart).src, m = dropCrumbs(orient({ ...makeMesh(q.P, q.T), S: new Set(q.S), H: new Set(q.H) }), 0.0004);
+  const set = (L) => new Set(L.map(([a, b]) => key(a, b))), c = { ...makeMesh(d.cage.P, d.cage.T), S: set(d.cage.S), H: set(d.cage.H) }, q = settled(c, d.apart), m = dropCrumbs(orient({ ...makeMesh(q.P, q.T), S: new Set(q.S), H: new Set(q.H) }), 0.0004);
   const c2 = sym ? halve(m, sym) : m; const E = edgeMap(c2), S = new Set([...c2.S].filter((k) => E.get(k)?.length !== 1)); const r = dropDangling({ ...c2, S: tidy({ ...c2, S: new Set() }, S, 0.0012) }); r.P = relax(r, sym).P; return r;
 }

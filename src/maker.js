@@ -134,7 +134,7 @@ const whatOf = (c, id) => { const [k, ix] = (EXTRA[c].v[id]?.[0] || '.1').split(
 // Faceshape: anatomický obličej, zakrytí hlavy a doplňky jako u skládačky
 function plusMask(o) {
   const h = plusHalf(o), bare = h.copy(); if (o.cover) { cover(h, o.cover); cover(bare, o.cover); } const out = [h.mesh()], X = Object.entries(o.x || {}).filter(([, x]) => x?.id);
-  if (X.length) { const body = skin(bare); for (const [c, x] of X) out.push(...extra(bare, body, c, x).map((m) => ({ ...(c === 'zuby' ? bite({ p: { ...h.p, La: h.p.mm, Lb: h.p.g2, Lc: h.p.mc, Qa: h.p.q0 || h.p.mm, Qb: h.p.q2 || h.p.g2, Ra: h.p.m0, Rb: h.p.m2, Sa: h.p.d0, Sb: h.p.d2 } }, m) : m), what: whatOf(c, x.id) }))); } return out;
+  if (X.length) { const body = skin(bare); for (const [c, x] of X) out.push(...extra(bare, body, c, x).map((m) => ({ ...(c === 'zuby' ? bite({ p: { ...h.p, La: h.p.mm, Lb: h.p.g2, Lc: h.p.mc, Qa: h.p.q0 || h.p.mm, Qb: h.p.q2 || h.p.g2, LL: ['mm', 'g1', 'g2', 'g3', 'mc'].map((k) => h.p[k]).filter(Boolean), QL: h.p.q0 ? ['q0', 'q1', 'q2', 'q3', 'mc'].map((k) => h.p[k]).filter(Boolean) : null, Ra: h.p.m0, Rb: h.p.m2, Sa: h.p.d0, Sb: h.p.d2 } }, m) : m), what: whatOf(c, x.id) }))); } return out;
 }
 // Ze zadání udělá kusy jako hotová maska: obličej a k němu usazené doplňky
 export function build(o) {
