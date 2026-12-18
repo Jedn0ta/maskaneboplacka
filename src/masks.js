@@ -186,7 +186,7 @@ export function maskMesh(k, level = 0, deg = MASKS[k]?.c || 50) {
 
 // Usazení kusů; kus s visící patkou se zkusí posunout tam, kde dosedá celý
 function settled(c, apart) {
-  const q = seatParts(c, 0.22, true, apart).src; if (apart) return q; const z = slide(c, q); if (!z) return q; let best = q, h0 = z.hang;
+  const q = seatParts(c, 0.22, true, apart).src; if (apart || globalThis.process?.env?.NOSLIDE) return q; const z = slide(c, q); if (!z) return q; let best = q, h0 = z.hang;
   // posun nesmí kus víc zaříznout ani ho poslat do jiného kusu: plocha a počet kusů musí zůstat
   const area = (m) => { let a = 0; for (let i = 0; i < m.T.length; i += 3) { const v = [0, 1, 2].map((j) => [0, 1, 2].map((d) => m.P[3 * m.T[i + j] + d])), u = v[1].map((x, d) => x - v[0][d]), w = v[2].map((x, d) => x - v[0][d]); a += Math.hypot(u[1] * w[2] - u[2] * w[1], u[2] * w[0] - u[0] * w[2], u[0] * w[1] - u[1] * w[0]) / 2; } return a; }, a0 = area(q), n0 = components(makeMesh(q.P, q.T)).count;
   const x0 = clash(q); for (const f of [0.5, 1, 1.5]) { const r = seatParts(z.build(f), 0.22, true, apart).src, h = slide(c, r, true); if (h < h0 - 0.5 && components(makeMesh(r.P, r.T)).count === n0 && Math.abs(area(r) - a0) < 0.03 * a0 && clash(r) <= x0) { h0 = h; best = r; } } return best;

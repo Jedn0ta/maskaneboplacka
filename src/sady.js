@@ -2,7 +2,20 @@
 import { mascotSpec } from './mascot.js'; import { bodySpec } from './body.js'; import { plusSpec } from './plus.js';
 const m = (t, v, s = {}) => ({ t, g: 4, spec: { ...mascotSpec(v), s } }), b = (t, v, s = {}) => ({ t, g: 5, spec: { ...bodySpec({ torzo: '', ...v }), s } });
 const x = (id, q = {}) => ({ id, size: 0, up: 0, side: 0, tilt: 0, ...q }), p = (t, vyraz, v = {}, s = {}, X = {}) => { const o = plusSpec(vyraz); return { t, g: 7, spec: { ...o, v: { ...o.v, ...v }, s, x: X } }; };
+// Návrhy ze skládačky: hotová kombinace částí a doplňků, v galerii mezi ostatními maskami
+const H = (v, s = {}, X = {}) => ({ fam: 'h', v: { celo: 'face', oboci: 'face', oci: 'face', nos: 'face', tvare: 'face', usta: 'face', brada: 'face', ...v }, s, x: X, cover: 0, style: '' });
+const Z = (v, s = {}, X = {}) => ({ fam: 'z', v: { celo: 'fox', oboci: 'fox', oci: 'fox', cenich: 'fox', ...v }, s, x: X, cover: 0, style: '' });
+const n = (t, g, spec) => ({ t, g, spec });
 export const SETS = {
+  'n-vlkodlak': n('Vlkodlak', 2, Z({ celo: '+siroka', oboci: '+vecko', oci: '+skviry', cenich: 'wolf' }, { cenich: { delka: 0.3, sirka: 0.2 }, oboci: { vystup: 0.5, mrak: 0.6 } }, { usi: x('vlci', { size: 0.2 }) })),
+  'n-chrlic': n('Chrlič', 2, Z({ celo: '+hreben', oboci: '+rimsa', oci: '+kulate', cenich: 'bat' }, { oboci: { vystup: 0.6 } }, { usi: x('netopyri', { size: -0.4 }), rohy: x('certi') })),
+  'n-trol': n('Troll', 2, H({ celo: '+hrboly', oboci: '+rimsa', oci: '+zle', nos: '+koule', tvare: '+laloky', usta: 'ork', brada: '+kvadr' }, { nos: { sirka: 0.5, delka: 0.3 }, oboci: { vystup: 0.6 } }, { usi: x('skreti') })),
+  'n-vodnik': n('Vodník', 2, H({ celo: 'frog', oboci: '+hladke', oci: '+kulate', nos: '+plochy', tvare: '+uzke', usta: '+plne' }, { oci: { velikost: 0.3 } }, {})),
+  'n-mefisto': n('Mefisto', 2, H({ celo: '+spice', oboci: '+vecko', oci: '+zle', nos: '+orli', tvare: '+licni', usta: '+usmev', brada: '+bradka' }, { brada: { delka: 0.4 } }, { rohy: x('kozli'), usi: x('elfi') })),
+  'n-hmyz': n('Hmyzák', 2, H({ celo: 'alien', oboci: '+hladke', oci: '+obri', nos: 'skull', tvare: '+uzke', usta: '+zobak', brada: '+srp' }, {}, { ozdoby: x('tykadla') })),
+  'n-tygr': n('Tygr', 1, Z({ celo: '+siroka', oboci: '+rimsa', oci: 'fox', cenich: 'cat' }, { cenich: { sirka: 0.4, delka: 0.15 } }, { usi: x('medvedi', { size: -0.2 }) })),
+  'n-hyena': n('Hyena', 1, Z({ celo: '+plocha', oboci: '+smutne', oci: '+skviry', cenich: 'dog' }, { cenich: { delka: 0.2 } }, { usi: x('medvedi') })),
+  'n-pierot': n('Smutný klaun', 0, H({ oboci: '+smutne', oci: '+psi', nos: '+koule', usta: '+smutek' }, { oboci: { vyska: 0.4 } }, { ozdoby: x('bambule') })),
   'p-klid': p('Klidná tvář', 'klid'), 'p-krik': p('Křik', 'krik'), 'p-vztek': p('Vztek', 'vztek'), 'p-smich': p('Úsměv', 'smich'), 'p-zuby': p('Cenění', 'zuby'), 'p-smutek': p('Smutek', 'smutek'), 'p-udiv': p('Údiv', 'udiv'),
   'p-hrdina': p('Hrdina', 'klid', { hlava: 'hrdina', brada: 'dulek' }), 'p-zena': p('Ženská tvář', 'klid', { hlava: 'zena' }), 'p-starec': p('Stařec', 'klid', { hlava: 'starec', nos: 'orli' }, { usta: { koutky: -0.6 }, oboci: { sklon: -0.5 } }), 'p-baba': p('Baba Jaga', 'zuby', { hlava: 'starec', nos: 'skoba', brada: 'spicka' }, { vyraz: { pusa: -0.4 }, tvare: { kosti: 0.5 } }),
   'p-demon': p('Démon', 'vztek', { hlava: 'hrdina', brada: 'spicka' }, { vyraz: { detail: 0.45 }, oboci: { vystup: 0.4, sklon: 0.6 }, tvare: { kosti: 0.8 } }, { rohy: x('certi'), usi: x('skreti') }), 'p-upir': p('Upír', 'zuby', { hlava: 'hubeny', nos: 'orli' }, { vyraz: { detail: 0.4 }, oboci: { sklon: 0.6 } }, { zuby: x('upiri'), usi: x('elfi') }), 'p-elf': p('Elf', 'klid', { hlava: 'zena', nos: 'rovny' }, { tvare: { kosti: 0.6 }, oci: { sklon: 0.7 } }, { usi: x('elfi') }), 'p-ork': p('Ork', 'zuby', { hlava: 'hrdina', nos: 'rozplacly', brada: 'predkus' }, { vyraz: { pusa: -0.6, detail: 0.5 }, oboci: { vystup: 0.7 } }, { zuby: x('ork'), usi: x('skreti') }), 'p-satyr': p('Satyr', 'smich', { hlava: 'hubeny', nos: 'orli', brada: 'spicka' }, { oboci: { sklon: 0.7 } }, { rohy: x('kozli'), usi: x('byci') }),
