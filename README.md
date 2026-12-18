@@ -108,6 +108,10 @@ npm run build
 
 Použité knihovny: three.js, three-mesh-bvh, meshoptimizer (MIT), písma Figtree a Sora (SIL Open Font License).
 
+## Maska z 3D modelu
+
+Po otevření 3D modelu (OBJ, STL, GLB) se ukáže průvodce ve čtyřech krocích: natočit model čelem k sobě (Natočit samo dá osu souměrnosti do šířky a největší otvor dolů nebo dozadu), co z modelu udělat (maska na obličej, nebo celý model), oči a ústa, velikost podle obvodu hlavy. Model, který už je maskou, průvodce pozná a doporučí ho nechat. Průvodce je i v nabídce Model.
+
 ## Grimasa (anglicky Grimace)
 
 Grimasa má dvě podoby. Na úvodním okně otevře lidský obličej s výrazy (dřív Faceshape). Ve studiu je to první karta panelu Tvar: hotový výraz (klid, úsměv, smích, smutek, vztek, strach, údiv, křik) pro jakoukoli masku s obličejem, včetně hotových masek a skládačky. Výraz je sada posuvníků karty Obličej (`GRIM` v `src/app.js`), síla je násobí. Spoje zůstanou, díly se přepočítají.
