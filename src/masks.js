@@ -204,7 +204,7 @@ function denser(r, sym, level) {
   return r;
 }
 // Hrana ohnutá víc než do pravého úhlu se z pěny nepřehne: stane se z ní spoj (roll: maska s ohrnutým rtem, ten se tvaruje teplem)
-function crease(r, sym, level = null, sharp = true, lim = -0.09) {
+function crease(r, sym, level = null, sharp = true, quick = false, lim = -0.09) {
   const old = new Set(r.S); denser(r, sym, level); if (globalThis.process?.env?.NOCREASE) sharp = false; const E = edgeMap(r), { N, A } = faceData(r), A0 = A.reduce((x, y) => x + y, 0), dot = (L) => N[3 * L[0]] * N[3 * L[1]] + N[3 * L[0] + 1] * N[3 * L[1] + 1] + N[3 * L[0] + 2] * N[3 * L[1] + 2], add = [];
   if (sharp) for (const [k, L] of E) if (L.length === 2 && !r.S.has(k) && dot(L) < lim) add.push(k); if (!add.length && r.S.size === old.size) return r;
   // spoj nesmí skončit uprostřed dílu: konec se dovede nejkratší cestou po nejostřejších hranách k jinému spoji nebo k okraji
@@ -216,7 +216,7 @@ function crease(r, sym, level = null, sharp = true, lim = -0.09) {
     while (Q.length) { let bi = 0; for (let i = 1; i < Q.length; i++) if (Q[i][0] < Q[bi][0]) bi = i; const [d, v] = Q.splice(bi, 1)[0]; if (d > D.get(v)) continue; if (v !== v0 && (edge.has(v) || (deg.get(v) && !S.has(key(v, from.get(v)?.[0] ?? -1))))) { hit = v; break; }
       for (const [w, k] of nb.get(v) || []) { if (S.has(k)) continue; const L = E.get(k), c = L.length === 2 ? dot(L) : 1, nd = d + Math.hypot(r.P[3 * v] - r.P[3 * w], r.P[3 * v + 1] - r.P[3 * w + 1], r.P[3 * v + 2] - r.P[3 * w + 2]) * (0.25 + 0.75 * Math.max(0, c)); if (nd < (D.get(w) ?? Infinity)) { D.set(w, nd); from.set(w, [v, k]); Q.push([nd, w]); } } }
     if (hit < 0 || D.get(hit) > 60) continue; for (let v = hit; v !== v0; v = from.get(v)[0]) S.add(from.get(v)[1]); count(); }
-  r.S = S; dropDangling(r);
+  r.S = S; dropDangling(r); if (quick) return r;
   // nový spoj nesmí udělat díl, který by se při rozložení překřížil, ani drobeček: spoje u takového dílu se vrátí
   const ed = [...E.keys()].reduce((a, k) => { const [x, y] = unkey(k); return a + Math.hypot(r.P[3 * x] - r.P[3 * y], r.P[3 * x + 1] - r.P[3 * y + 1], r.P[3 * x + 2] - r.P[3 * y + 2]); }, 0) / E.size, fresh = new Set([...r.S].filter((k) => !old.has(k))), crossing = (S) => { const { id } = pieces({ ...r, S }), want = new Set(), kept = []; for (const k of fresh) for (const f of E.get(k)) want.add(id[f]); const w0 = new Set(want); for (const k of S) { const L = E.get(k); if (L?.length === 2 && w0.has(id[L[0]]) !== w0.has(id[L[1]])) { want.add(id[L[0]]); want.add(id[L[1]]); } } const sub = keepFaces({ ...r, S, sel: r.sel || new Uint8Array(r.T.length / 3) }, (f) => want.has(id[f]) && kept.push(f) > 0); let a = 0; for (const f of kept) a += A[f];
     const g = derive({ ...sub, sharp: 55 }, 0.72, Math.max(300, 5000 * a / A0)); fair(g.mesh, { amount: 0.3, cage: sub.P.length / 3, edge: ed, sym }); const L = layFlat(g.mesh, { scale: 1.14, foam: 5, bend: true, sym }), F = new Set(); for (const p of L.pieces) if (!p.loops.length || p.cross || p.problem || p.area < 150) L.pid.forEach((q, f) => { if (q === p.id) F.add(kept[g.par[f]]); }); return F; };
@@ -224,7 +224,8 @@ function crease(r, sym, level = null, sharp = true, lim = -0.09) {
   return r;
 }
 // Kostra hotové masky připravená pro aplikaci: kusy usazené na sebe, jen pravá půlka
-export function maskCage(d, sym) {
+// quick: při tažení táhla se vynechá zdlouhavá kontrola rozložení, doběhne po puštění
+export function maskCage(d, sym, quick = false) {
   const set = (L) => new Set(L.map(([a, b]) => key(a, b))), c = { ...makeMesh(d.cage.P, d.cage.T), S: set(d.cage.S), H: set(d.cage.H) }, q = settled(c, d.apart), m = dropCrumbs(orient({ ...makeMesh(q.P, q.T), S: new Set(q.S), H: new Set(q.H) }), 0.0004);
-  const c2 = sym ? halve(m, sym) : m; const E = edgeMap(c2), S = new Set([...c2.S].filter((k) => E.get(k)?.length !== 1)); const r = dropDangling({ ...c2, S: tidy({ ...c2, S: new Set() }, S, 0.0012) }); r.P = relax(r, sym).P; return crease(r, sym, d.dense, !d.roll);
+  const c2 = sym ? halve(m, sym) : m; const E = edgeMap(c2), S = new Set([...c2.S].filter((k) => E.get(k)?.length !== 1)); const r = dropDangling({ ...c2, S: tidy({ ...c2, S: new Set() }, S, 0.0012) }); r.P = relax(r, sym).P; return crease(r, sym, d.dense, !d.roll, quick);
 }

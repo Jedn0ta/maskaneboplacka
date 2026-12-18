@@ -108,8 +108,10 @@ npm run build
 
 Použité knihovny: three.js, three-mesh-bvh, meshoptimizer (MIT), písma Figtree a Sora (SIL Open Font License).
 
-## Faceshape
+## Grimasa (anglicky Grimace)
+
+Grimasa má dvě podoby. Na úvodním okně otevře lidský obličej s výrazy (dřív Faceshape). Ve studiu je to první karta panelu Tvar: hotový výraz (klid, úsměv, smích, smutek, vztek, strach, údiv, křik) pro jakoukoli masku s obličejem, včetně hotových masek a skládačky. Výraz je sada posuvníků karty Obličej (`GRIM` v `src/app.js`), síla je násobí. Spoje zůstanou, díly se přepočítají.
 
 Lidský obličej v `src/plus-data.js` vychází z modelu MakeHuman (soubory modelu a tvarů jsou pod CC0 1.0). Aplikace obsahuje jen vybrané body hlavy a jejich posuny, žádný kód MakeHuman v ní není. Data se připravují skripty v `nastroje/faceshape`.
 
-Pásy tváře a lomy mezi nimi dělá `src/relief.js` (hotové masky a skládačka) a `FOLDS` v `src/plus.js` (Faceshape). Jména dílů přiděluje `src/names.js` podle toho, kde díl na masce leží.
+Pásy tváře a lomy mezi nimi dělá `src/relief.js` (hotové masky a skládačka) a `FOLDS` v `src/plus.js` (Grimasa). Jména dílů přiděluje `src/names.js` podle toho, kde díl na masce leží.

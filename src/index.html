@@ -64,7 +64,7 @@
       <details id="strip"><summary>Pravidelné pruhy ručně</summary><label class="sl">Pruhů <output id="stripsOut"></output><input type="range" id="strips" min="3" max="24" value="4"></label><label class="sl">Natočení <output id="turnOut"></output><input type="range" id="turn" min="0" max="119" value="45"></label><label class="sl">Příčné řezy <output id="crossOut"></output><input type="range" id="cross" min="0" max="2" value="0"></label><label class="sl">Prstenců po délce <output id="ringsOut"></output><input type="range" id="rings" min="6" max="30" value="14"></label><label class="chk"><input type="checkbox" id="caps" checked> U koule kolečka na koncích</label><button class="b2 w" data-act="horn">Rozdělit na pruhy</button><div class="two"><button class="b2" data-act="tool:base">Ukázat základnu</button><button class="b2" data-act="tool:tip">Ukázat špičku</button></div><p class="note">Pro trubky, rohy a koule, když chceš jiný počet pruhů nebo jiné natočení. Kostra se vytvoří znovu.</p></details>
     </div></section>
     <section class="win" data-win="tvar" data-ic="shape" data-title="Tvarování"><div class="wb">
-      <div class="seg full" id="tvtab"><button data-v="face">Obličej</button><button data-v="part">Část</button><button data-v="obj">Objekty</button><button data-v="mask">Maska</button></div>
+      <div class="seg full" id="tvtab"><button data-v="grim">Grimasa</button><button data-v="face">Obličej</button><button data-v="part">Část</button><button data-v="obj">Objekty</button><button data-v="mask">Maska</button></div>
       <div id="tvar" class="tvar"></div>
     </div></section>
     <section class="win" data-win="model" data-ic="wire" data-title="Kostra modelu"><div class="wb">
@@ -102,7 +102,7 @@
   </aside>
 </div>
 <aside id="maker" aria-label="Skládačka" hidden></aside>
-<section id="plusroom" aria-label="Faceshape" hidden></section>
+<section id="plusroom" aria-label="Grimasa" hidden></section>
 <div id="three"><svg id="ink" aria-hidden="true"><polygon id="lassoP"/><line id="sliceL"/><rect id="boxR"/></svg><div id="labels"></div><div id="marks"></div></div>
 <div id="plackaV"><canvas id="paperview" aria-label="Rozvržení dílů na listy"></canvas><p id="plackaMsg"></p></div>
 <input type="file" id="file" accept=".obj,.stl,.glb,.gltf,.penkava,.placka" hidden><input type="file" id="file2" accept=".obj,.stl,.glb,.gltf" hidden>
@@ -111,7 +111,7 @@
   <h2>Pěnkava</h2><p class="wsub">Pěnové studio. Z tvaru udělá střih z EVA pěny.</p>
   <nav class="wgo" aria-label="Začít">
     <button class="go1" data-act="blank"><span data-ic="cube"></span><span><b>Nový projekt</b><small>Prázdné studio, tvar si vložíš</small></span></button>
-    <button data-act="plus"><span data-ic="tvar"></span><span><b>Faceshape</b><small>Chytíš obličej a táhneš</small></span></button>
+    <button data-act="plus"><span data-ic="tvar"></span><span><b>Grimasa</b><small>Výraz a tvář, chytíš a táhneš</small></span></button>
     <button data-act="maker"><span data-ic="mask"></span><span><b>Skládačka</b><small>Maska, maskot, brnění</small></span></button>
     <button data-act="open"><span data-ic="up"></span><span><b>Otevřít soubor</b><small>3D model nebo projekt</small></span></button>
     <button data-act="films"><span data-ic="film"></span><span><b>Ukázky</b><small>Jak se to dělá</small></span></button>
@@ -125,7 +125,7 @@
 <dialog class="dlg" id="films"><div class="wh"><span data-ic="film"></span><b>Ukázky</b><button class="wbt" data-close title="Zavřít"></button></div><div class="films" id="filmb"></div></dialog>
 <dialog class="dlg" id="guide"><div class="wh"><span data-ic="info"></span><b>Návod</b><button class="wbt" data-close title="Zavřít"></button></div><div class="guide" id="guideb"></div></dialog>
 <dialog class="dlg" id="keys"><div class="wh"><span data-ic="kbd"></span><b>Klávesové zkratky</b><button class="wbt" data-close title="Zavřít"></button></div><div class="dlgb" id="keysb"></div></dialog>
-<dialog class="dlg" id="aboutd"><div class="wh"><span data-ic="info"></span><b>O aplikaci</b><button class="wbt" data-close title="Zavřít"></button></div><div class="dlgb"><p><b>Pěnkava <span id="ver"></span></b>, <a href="https://onoseto.com" target="_blank" rel="noopener">ONOSETO</a>.</p><p>Aplikace je zatím ve vývoji a může se měnit. Projekt si ukládej do souboru přes Projekt a Uložit projekt, stránka si ho sama nepamatuje. Než začneš řezat pěnu, slep si díly nejdřív z papíru.</p><p>Z 3D modelu udělá střih na masku, helmu, roh nebo jiný díl z EVA pěny. Značky na spojích jsou asi po 45 mm a při lepení se musí potkat. Údaj +3 mm znamená, že je hrana o tolik delší a má se k sousední vmáčknout.</p><p class="note">Knihovny three.js, three-mesh-bvh a meshoptimizer (MIT), písma Figtree a Sora (SIL Open Font License). Hlava pro Faceshape vychází z modelu MakeHuman (CC0).</p></div></dialog>
+<dialog class="dlg" id="aboutd"><div class="wh"><span data-ic="info"></span><b>O aplikaci</b><button class="wbt" data-close title="Zavřít"></button></div><div class="dlgb"><p><b>Pěnkava <span id="ver"></span></b>, <a href="https://onoseto.com" target="_blank" rel="noopener">ONOSETO</a>.</p><p>Aplikace je zatím ve vývoji a může se měnit. Projekt si ukládej do souboru přes Projekt a Uložit projekt, stránka si ho sama nepamatuje. Než začneš řezat pěnu, slep si díly nejdřív z papíru.</p><p>Z 3D modelu udělá střih na masku, helmu, roh nebo jiný díl z EVA pěny. Značky na spojích jsou asi po 45 mm a při lepení se musí potkat. Údaj +3 mm znamená, že je hrana o tolik delší a má se k sousední vmáčknout.</p><p class="note">Knihovny three.js, three-mesh-bvh a meshoptimizer (MIT), písma Figtree a Sora (SIL Open Font License). Hlava pro Grimasu vychází z modelu MakeHuman (CC0).</p></div></dialog>
 <script type="application/json" id="thumbs">/*THUMBS*/</script>
 <script type="text/plain" id="wk">/*WORKER*/</script>
 <div id="crash" hidden><b>Pěnkava se nenačetla</b><p id="crashp"></p><button type="button" onclick="location.reload()">Načíst znovu</button></div>

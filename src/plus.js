@@ -1,4 +1,4 @@
-// Faceshape: opravdový lidský obličej. Síť leží na anatomické hlavě, posuvníky a výrazy hýbou jejími body a spoje zůstávají na místě.
+// Grimasa: opravdový lidský obličej. Síť leží na anatomické hlavě, posuvníky a výrazy hýbou jejími body a spoje zůstávají na místě.
 import { HEAD } from './plus-data.js'; import { Half, faces } from './lowpoly.js';
 const { max, min } = Math;
 
