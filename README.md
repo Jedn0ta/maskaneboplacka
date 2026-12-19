@@ -10,7 +10,7 @@ Studio má dvě pracovní plochy a přepíná se mezi nimi nahoře. **Model** je
 
 **Model**
 
-- **Jakýkoli model:** rohy, koule a žebrovaná tělesa se poznají samy a dostanou pravidelné pruhy, ostatní se dělí podle hran a ohybů. Počet dílů se volí podle tvaru, nebo posuvníkem. Díl, který by se musel hodně natahovat, se ještě rozpůlí. Odstraní se vnitřní stěna modelů na 3D tisk i kusy, které zvenku není vidět.
+- **Jakýkoli model:** rohy, koule a žebrovaná tělesa se poznají samy a dostanou pravidelné pruhy, ostatní se dělí podle hran a ohybů. Počet dílů se volí podle tvaru, nebo posuvníkem. Ukázkový točený roh se rovnou dělí jako ručně stavěné rohy: tři pruhy dokola a podle složitosti jeden až pět řezů napříč. Když by rozpůlení dílu jen ukrojilo drobek, díl zůstane celý. Díl, který by se musel hodně natahovat, se ještě rozpůlí. Odstraní se vnitřní stěna modelů na 3D tisk i kusy, které zvenku není vidět.
 - **Model z více kusů:** každý kus má své písmeno (A, B, C). Menší se uřízne přesně na povrchu většího a na střihu je vyšrafované místo, kam se lepí.
 - **Hotové masky:** 73 předloh (klasické, zvířata, příšery, přilby a technika), každá ve čtyřech složitostech. Spoje jsou vedené ručně: dlouhé pruhy od temene k čenichu, obočí a oči zvlášť, přilby z pruhů odpředu dozadu. Dají se dál upravovat jako každý jiný model.
 - **Bez grafické karty:** když prohlížeč nedá WebGL, kreslí se náhradně na procesoru (`src/soft.js`), střih i tisk jsou stejné.
