@@ -69,7 +69,7 @@ function nose(id, M, S, s) {
 // ucho: řezy [výška, půlšířka, tloušťka, prohnutí]; stojí na povrchu pod úhlem a, t
 const pinna = (K, tip, { a = 80, t = 0.12, lean = 0, back = 0, hang = 0 }) => (S, s) => {
   const F = frame(S, a + 22 * clip(s.dopredu) * -1, t + 0.09 * clip(s.roztec)), k = 1 + 0.4 * clip(s.velikost), L = k * (1 + 0.45 * clip(s.delka)), tl = (lean + 30 * clip(s.sklon)) * rad, up = unit([F.n[0] * cos(tl) + sin(tl) * 0.9, F.n[1] * cos(tl) + (hang ? 0 : 0.25), F.n[2] * 0.3 - back]), fw = unit([0.35 * up[1], 0, 1].map((x, d) => x - 0 * d)), sd = unit(cross(up, fw)), fr = unit(cross(sd, up)), pt = (h, x, z, dr) => F.at.map((q, d) => q + up[d] * h + sd[d] * x + fr[d] * z + (d === 1 ? -dr : 0) + (d === 0 && hang ? hang * dr * 0.35 : 0));
-  const R = K.map(([h, w, th, b = 0, dr = 0]) => [pt(h * L, -w * k, b * k, dr * L), pt(h * L, 0, (b - 0.45 * th) * k, dr * L), pt(h * L, w * k, b * k, dr * L), pt(h * L, 0, (b - 0.45 * th - th) * k, dr * L)]); return rings(sd[0] > 0 ? R : R, tip ? pt(tip[0] * L, tip[1] * k, (tip[2] || 0) * k, (tip[3] || 0) * L) : null, { root: 0, lines: [[0, -1], [1, 1], [2, -1], [3, 0]] });
+  const R = K.map(([h, w, th, b = 0, dr = 0]) => [pt(h * L, -w * k, b * k, dr * L), pt(h * L, 0, (b - 0.45 * th) * k, dr * L), pt(h * L, w * k, b * k, dr * L), pt(h * L, 0, (b - 0.45 * th - th) * k, dr * L)]); return rings(sd[0] > 0 ? R : R, tip ? pt(tip[0] * L, tip[1] * k, (tip[2] || 0) * k, (tip[3] || 0) * L) : null, { root: 0, lines: [[0, -1], [1, 0], [2, -1], [3, 0]] });
 };
 const cross = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]], unit = (a) => { const l = hypot(...a) || 1; return a.map((x) => x / l); };
 export const EARS = {

@@ -659,7 +659,7 @@ function tips() {
     if (c?.lay.pages > 6 && st.paper !== 'Arch') add('arch', `Střih má ${many(c.lay.pages, 'list', 'listy', 'listů')}. V copycentru ho můžeš vytisknout vcelku na plotru, pak odpadne lepení papírů.`, ['Papír Vcelku', () => { push(); st.paper = 'Arch'; refresh(); }], 'tisk');
     add('paper', 'Než začneš řezat pěnu, slep si zkoušku z papíru. Hned uvidíš, jestli díly sedí.', act2('Tisk 1:1', 'pdf'), 'tisk'); add('marks', 'Šedé proužky přes hranu přenes i na pěnu. Při lepení musí na sebe navazovat.', null, 'lepeni');
     add('bevel', st.bevel === '45' ? 'Hrany s proužkem řež s nožem nakloněným o 45°. Šipka dovnitř znamená podříznout pod díl.' : 'Kde se šedý proužek u hrany zužuje, nůž postupně narovnávej. Komu stačí dvě polohy, přepne úkosy na Jen 45°.', null, 'rez'); add('blade', 'Pěnu řež čerstvou čepelí jedním dlouhým tahem. Tupá ji trhá a hrana pak nejde hezky slepit.', null, 'rez');
-    add('glue', 'Kontaktní lepidlo natři na obě hrany a nech zaschnout. Teprve suché na dotek drží hned po přitisknutí.', null, 'lepeni'); add('heat', 'Hotové díly přejeď horkovzdušnou pistolí. Pěna se zacelí, líp drží barvu a jde přes koleno natvarovat.', null, 'lepeni');
+    add('glue', 'Kontaktní lepidlo natři na obě hrany a nech zaschnout. Teprve suché na dotek drží hned po přitisknutí.', null, 'lepeni'); add('heat', 'Hotové díly přejeď horkovzdušnou pistolí. Pěna se zacelí, líp drží barvu a jde přes koleno natvarovat.', null, 'dokonceni');
   }
   return L;
 }
