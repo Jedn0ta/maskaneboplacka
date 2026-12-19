@@ -203,6 +203,19 @@ function denser(r, sym, level) {
     let more = false; for (const k of splitPieces(g, 2)) { const [x, y] = unkey(k), q = key(back[x], back[y]); if (!r.S.has(q)) { r.S.add(q); more = true; } } }
   return r;
 }
+// Drobeček (pod 1,2 cm² modelu) se přidá k sousedovi, se kterým leží skoro v rovině; ostré hrany a otvory zůstanou.
+// Když by sloučený díl po rozložení lezl přes sebe, spoj se vrátí.
+function crumbs(r, sym, quick) {
+  if (globalThis.process?.env?.NOCRUMB) return r; const E = edgeMap(r), { N } = faceData(r), dot = (L) => N[3 * L[0]] * N[3 * L[1]] + N[3 * L[0] + 1] * N[3 * L[1] + 1] + N[3 * L[0] + 2] * N[3 * L[1] + 2], gone = [];
+  for (let it = 0; it < 30; it++) { const { id, info } = pieces(r), small = info.filter((p) => p.area < 120).sort((a, b) => a.area - b.area); let done = false;
+    for (const p of small) { const B = new Map(); for (const k of r.S) { const L = E.get(k); if (L?.length !== 2) continue; const [x, y] = [id[L[0]], id[L[1]]]; if (x === y || (x !== p.id && y !== p.id)) continue; const o = x === p.id ? y : x, [a, b] = unkey(k), l = Math.hypot(r.P[3 * a] - r.P[3 * b], r.P[3 * a + 1] - r.P[3 * b + 1], r.P[3 * a + 2] - r.P[3 * b + 2]); const q = B.get(o) || { l: 0, d: 1, k: [] }; q.l += l; q.d = Math.min(q.d, dot(L)); q.k.push(k); B.set(o, q); }
+      const best = [...B.values()].filter((q) => q.d > 0.6).sort((a, b) => b.l - a.l)[0]; if (!best) continue; for (const k of best.k) { r.S.delete(k); gone.push(k); } done = true; break; }
+    if (!done) break; }
+  if (!gone.length || quick) return r; dropDangling(r);
+  const { id } = pieces(r), want = new Set(gone.flatMap((k) => E.get(k).map((f) => id[f]))), kept = [], sub = keepFaces({ ...r, sel: r.sel || new Uint8Array(r.T.length / 3) }, (f) => want.has(id[f]) && kept.push(f) > 0), ed = 30;
+  const g = derive({ ...sub, sharp: 55 }, 0.72, 1500), L = layFlat(g.mesh, { scale: 1.14, foam: 5, bend: true, sym }), F = new Set(); for (const p of L.pieces) if (!p.loops.length || p.cross || p.problem) L.pid.forEach((q, f) => { if (q === p.id) F.add(kept[g.par[f]]); });
+  for (const k of gone) if (E.get(k).some((f) => F.has(f))) r.S.add(k); return r;
+}
 // Hrana ohnutá víc než do pravého úhlu se z pěny nepřehne: stane se z ní spoj (roll: maska s ohrnutým rtem, ten se tvaruje teplem)
 function crease(r, sym, level = null, sharp = true, quick = false, lim = -0.09) {
   const old = new Set(r.S); denser(r, sym, level); if (globalThis.process?.env?.NOCREASE) sharp = false; const E = edgeMap(r), { N, A } = faceData(r), A0 = A.reduce((x, y) => x + y, 0), dot = (L) => N[3 * L[0]] * N[3 * L[1]] + N[3 * L[0] + 1] * N[3 * L[1] + 1] + N[3 * L[0] + 2] * N[3 * L[1] + 2], add = [];
@@ -227,5 +240,5 @@ function crease(r, sym, level = null, sharp = true, quick = false, lim = -0.09) 
 // quick: při tažení táhla se vynechá zdlouhavá kontrola rozložení, doběhne po puštění
 export function maskCage(d, sym, quick = false) {
   const set = (L) => new Set(L.map(([a, b]) => key(a, b))), c = { ...makeMesh(d.cage.P, d.cage.T), S: set(d.cage.S), H: set(d.cage.H) }, q = settled(c, d.apart), m = dropCrumbs(orient({ ...makeMesh(q.P, q.T), S: new Set(q.S), H: new Set(q.H) }), 0.0004);
-  const c2 = sym ? halve(m, sym) : m; const E = edgeMap(c2), S = new Set([...c2.S].filter((k) => E.get(k)?.length !== 1)); const r = dropDangling({ ...c2, S: tidy({ ...c2, S: new Set() }, S, 0.0012) }); r.P = relax(r, sym).P; return crease(r, sym, d.dense, !d.roll, quick);
+  const c2 = sym ? halve(m, sym) : m; const E = edgeMap(c2), S = new Set([...c2.S].filter((k) => E.get(k)?.length !== 1)); const r = dropDangling({ ...c2, S: tidy({ ...c2, S: new Set() }, S, 0.0012) }); r.P = relax(r, sym).P; return crumbs(crease(r, sym, d.dense, !d.roll, quick), sym, quick);
 }

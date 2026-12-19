@@ -219,16 +219,16 @@ async function compute() {
   running = false; want = false; if (!current() && failed !== fullKey()) later();
 }
 // Předloha v neobvyklé kombinaci: když některý díl leze v rovině sám přes sebe, hned se rozpůlí
-// Hotový návrh: díly, které by po slepení neudržely tvar, dostanou hned jednou další spoj
+// Automatický střih (návrh i otevřený model): díly, které by po slepení neudržely tvar, dostanou hned jednou další spoj
 function firm() {
-  const a = st?.auto; if (!a?.design || a.n || live?.type !== 'auto' || !checked()) return false;
+  const a = st?.auto; if (!a || a.n || live?.type !== 'auto' || !checked()) return false;
   // když nový spoj slepení nepomohl, vrátí se původní střih
   if (a.firmed) { const b = a.back; if (!b || b.done) return false; b.done = true; if (gap.mean <= b.mean + 0.2 && gap.max <= b.max + 2) return false; const c = M.cloneMesh(st.cage); c.S = b.S; c.sharp = st.sharp; st.cage = c; a.S = [...b.S].map(M.unkey); refresh(); return true; }
   a.firmed = true; const F = pc.list.filter((p) => limp(p.n)).map((p) => pc.id.indexOf(p.n)).filter((f) => f >= 0); if (!F.length) return false;
   const S = mend(st.cage, st.sym, F); if (S.size === st.cage.S.size) return false; a.back = { S: new Set(st.cage.S), mean: gap.mean, max: gap.max }; const c = M.cloneMesh(st.cage); c.S = S; c.sharp = st.sharp; st.cage = c; a.S = [...S].map(M.unkey); refresh(); toast('Střih je doladěný: díly, které by po slepení neudržely tvar, dostaly další spoj.'); return true;
 }
 function heal(L) {
-  const a = st.auto; if (!a?.design || a.n || a.healed > 2 || live?.type !== 'auto') return false; const F = L.filter((p) => p.problem || p.cross).map((p) => pc.id.indexOf(p.n)).filter((f) => f >= 0); if (!F.length) return false;
+  const a = st.auto; if (!a || a.n || a.healed > 2 || live?.type !== 'auto') return false; const F = L.filter((p) => p.problem || p.cross).map((p) => pc.id.indexOf(p.n)).filter((f) => f >= 0); if (!F.length) return false;
   a.healed = (a.healed || 0) + 1; const S = mend(st.cage, st.sym, F); if (S.size === st.cage.S.size) return false; const c = M.cloneMesh(st.cage); c.S = S; c.sharp = st.sharp; st.cage = c; a.S = [...S].map(M.unkey); refresh(); return true;
 }
 function msg() { if (!flat) return; const bad = flat.pieces.filter((p) => p.problem).length, n = flat.lay.pages, hand = flat.hand ? 'Rozložené ručně. ' : '', big = flat.lay.groups.some((g) => g.cols * g.rows > 1); $('#plackaMsg').textContent = bad ? (n ? `${many(bad, 'díl je uzavřený', 'díly jsou uzavřené', 'dílů je uzavřených')} a do roviny nejde.` : 'Model je uzavřený dokola. Rozděl ho na díly.') : ''; $('#sheetNote').textContent = n ? `${hand}${many(n, 'list', 'listy', 'listů')} a dvě úvodní strany. ${st.paper === 'Arch' ? 'Celý střih je na velkém archu pro plotr, v PDF se ořízne podle dílů. Doma ho vytiskneš na víc papírů volbou Plakát.' : big ? 'Velké díly se slepí z více listů.' : 'Každý díl se vejde na jeden list.'}` : 'Zatím není co tisknout.'; }
@@ -294,7 +294,7 @@ const GRIM = [['klid', 'Klid', {}], ['usmev', 'Úsměv', { usta: { usmev: 0.8, s
 const GKEYS = [...new Set(GRIM.flatMap(([, , v]) => Object.entries(v).flatMap(([f, o]) => Object.keys(o).map((k) => f + '.' + k))))];
 function grimace(done) {
   const g = (st.grim ||= { v: 'klid', s: 0.8 }), v = structuredClone(formV('face')); for (const q of GKEYS) { const [f, k] = q.split('.'); if (v[f]) delete v[f][k]; }
-  const p = GRIM.find((x) => x[0] === g.v)?.[2] || {}; for (const f in p) for (const k in p[f]) (v[f] ||= {})[k] = Math.max(-1, Math.min(1, p[f][k] * g.s * 1.4)); shapeBy('face', v, done);
+  const p = GRIM.find((x) => x[0] === g.v)?.[2] || {}; for (const f in p) for (const k in p[f]) (v[f] ||= {})[k] = Math.max(-1, Math.min(1, p[f][k] * g.s * 1.6)); shapeBy('face', v, done);
 }
 const wholeP = () => (st.sym ? ((m) => ({ P: m.P, T: m.T }))(unhalve(M.cloneMesh(st.cage), st.sym)) : { P: st.cage.P, T: st.cage.T }), midX = () => (st.sym?.axis === 0 ? st.sym.at : M.bbox(wholeP().P).mid[0]), upright = () => !st.sym || st.sym.axis === 0;
 function marks() { if (st.marks) return st.marks; const w = wholeP(); st.marks = st.auto?.marks && live?.type === 'auto' ? structuredClone(st.auto.marks) : guessFace(w.P, w.T, midX()); return st.marks; }
